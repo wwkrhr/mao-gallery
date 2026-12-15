@@ -172,6 +172,7 @@ function makeRoom(host,openArt,advance){
  }
  function aim(i){
   selected=i;phase=Math.floor(i/2);
+  $('hud').dataset.resolved='';$('hud').style.visibility='hidden';$('artGuide')?.style.setProperty('display','none');
   spin=tilt=0;kick()
  }
  // Wheel distance is authoritative. Never snap to a row or integrate a velocity.
@@ -207,10 +208,22 @@ function makeRoom(host,openArt,advance){
  function bounds(id){
   const pic=rows.get(Math.floor(id/2))?.targets.find(t=>t.userData.id===id);
   if(!pic)return;
-  const corners=[[-.5,-.5],[-.5,.5],[.5,-.5],[.5,.5]].map(([x,y])=>new T.Vector3(x,y,0).applyMatrix4(pic.matrixWorld).project(camera));
-  if(corners.some(p=>p.z>1||p.z<0))return;
-  const xs=corners.map(v=>(v.x+1)*innerWidth/2),ys=corners.map(v=>(1-v.y)*innerHeight/2);
-  return {x:Math.min(...xs),y:Math.min(...ys),width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys)}
+  // Clip the frame against the view frustum; partially visible art must retain its anchor.
+  let polygon=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(([x,y])=>new T.Vector4(x,y,0,1).applyMatrix4(pic.matrixWorld).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix));
+  for(const distance of [v=>v.w-.0001,v=>v.w+v.x,v=>v.w-v.x,v=>v.w+v.y,v=>v.w-v.y,v=>v.w+v.z,v=>v.w-v.z]){
+   const clipped=[];
+   for(let i=0;i<polygon.length;i++){
+    const a=polygon[i],b=polygon[(i+1)%polygon.length],da=distance(a),db=distance(b);
+    if(da>=0)clipped.push(a);
+    if((da>=0)!==(db>=0))clipped.push(a.clone().lerp(b,da/(da-db)));
+   }
+   polygon=clipped;if(!polygon.length)return;
+  }
+  const points=polygon.map(v=>({x:(v.x/v.w+1)*innerWidth/2,y:(1-v.y/v.w)*innerHeight/2}));
+  const xs=points.map(v=>v.x),ys=points.map(v=>v.y),x=Math.min(...xs),y=Math.min(...ys),width=Math.max(...xs)-x,height=Math.max(...ys)-y;
+  if(width<12||height<12)return;
+  const upper=points.filter(v=>v.y<=y+2),anchor={x:upper.reduce((s,v)=>s+v.x,0)/upper.length,y};
+  return {x,y,width,height,points,anchor,id}
  }
  return {aim,scroll,bounds,refresh(){for(const k of rows.keys())removeRow(k);kick()},view(){side=!side;aim(selected);return side},size}
 }
