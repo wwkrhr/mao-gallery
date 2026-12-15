@@ -702,6 +702,7 @@ function renderPage(y=0,opened=[]){
 function applyPref(){folio.classList.toggle('night',!!pref.dark);folio.style.setProperty('--bodySize',pref.size+'px')}
 const portraitName=n=>n==='文氏'?'文氏（毛泽东母亲）':n;
 const personTile=p=>direct('person',p.name,(p.photo?'<img loading="lazy" decoding="async" src="'+p.photo+'" alt="">':'<i>'+safe(p.name[0])+'</i>')+'<span><b>'+safe(portraitName(p.name))+'</b><small>'+safe(p.years)+'</small></span>');
+const workScope=w=>w.original?.scope==='full'?'站内全文':w.original?.text||w.excerpt?'原文选读':'尚无原文';
 const workTile=w=>direct('work',keyFor(w),`<span>${safe(w.type)}</span><b>《${safe(w.title)}》<small class="available">${w.original?.scope==='full'?'站内全文':w.excerpt||w.original?'原文选读':'背景·解析'}</small></b><time>${safe(w.date)}</time>`,'workTile');
 const topicTile=t=>{const p=art(topicArt[t.id]);return direct('topic',t.id,`${p?'<img loading="lazy" src="'+p.img+'" alt="">':''}<small>${safe(t.focus)}</small><b>${safe(t.title)}</b>`)};
 function related(ids){return ids.length?'<section><h4>相关事件</h4>'+ids.map(i=>entry(ev(i))).join('')+'</section>':''}
@@ -724,7 +725,7 @@ function workPage(s){
  const pieces=(w.analysis||w.sections||[]).map(([title,t])=>'<section class="piece"><h4>'+safe(title)+'</h4>'+paragraphs(t)+'</section>').join('');
  const refs=w.references?.length?w.references:[{name:w.source,url:w.url,note:'作品出处与延伸阅读。'}];
  const sources=refs.map((r,i)=>'<div class="sourceCard"><h4>'+String(i+1)+'. '+safe(r.name)+'</h4>'+(r.note?'<p>'+safe(r.note)+'</p>':'')+'<a href="'+safe(r.url)+'" target="_blank" rel="noopener noreferrer">核对来源</a>'+(r.checked?' <small>核对于 '+safe(r.checked)+'</small>':'')+'</div>').join('');
- return `<article class="prose essayPage"><div class="eyebrow">${safe(w.type)} · 站内阅读</div><h2>《${safe(w.title)}》</h2><div class="dateStamp">${safe(w.date)}</div><nav class="workNav" aria-label="作品阅读目录"><a href="#workText">${scope}</a><a href="#workBackground">写作背景</a><a href="#workAnalysis">内容解析</a><a href="#workSources">资料对照</a></nav><section class="workSection" id="workText"><h3>${scope}</h3>${original?'<div class="originalText '+(w.verse?'verse':'')+'">'+safe(original)+'</div>':''}<p class="scopeNote">${safe(scopeNote)}</p></section><section class="workSection" id="workBackground"><h3>写作背景与内容提要</h3>${paragraphs(w.background||w.text)}</section><section class="workSection" id="workAnalysis"><h3>内容解析</h3>${pieces||'<p class="scopeNote">本条尚待补充独立解析。</p>'}</section><section class="workSection" id="workSources"><h3>资料对照 · ${refs.length} 个来源</h3><p class="scopeNote">阅读不需要离开本页；下列链接仅供核对出处。不同来源的编排、文字与解释可能有差异。</p><div class="sourceCards">${sources}</div></section>${related(w.ids)}${turnOther('work',s.id,s.chain||works.map(keyFor))}</article>`
+ return `<article class="prose essayPage"><div class="eyebrow">${safe(w.type)} · 站内阅读</div><h2>《${safe(w.title)}》</h2><div class="dateStamp">${safe(w.date)}</div><nav class="workNav" aria-label="作品阅读目录"><a href="#workText">${scope}</a><a href="#workBackground">写作背景</a><a href="#workAnalysis">内容解析</a><a href="#workSources">资料对照</a></nav><section class="workSection" id="workText"><h3>${scope}</h3>${original?'<div class="originalText '+(w.verse?'verse':'')+'">'+safe(original)+'</div>':''}<p class="scopeNote">${safe(scopeNote)}</p></section><section class="workSection" id="workBackground"><h3>写作背景与内容提要</h3>${paragraphs(w.background||w.text)}</section><section class="workSection" id="workAnalysis"><h3>内容解析</h3>${pieces||'<p class="scopeNote">本条尚待补充独立解析。</p>'}</section><section class="workSection" id="workSources"><h3>资料对照 · ${refs.length} 个来源</h3><p class="scopeNote">${full?'全文已在上方呈现；下列链接供核对出处。':'本页原文尚未收全；下列链接可用于查找全文与核对出处。'}不同来源的编排、文字与解释可能有差异。</p><div class="sourceCards">${sources}</div></section>${related(w.ids)}${turnOther('work',s.id,s.chain||works.map(keyFor))}</article>`
 }
 function turnOther(k,id,arr){
  const n=arr.indexOf(id);
@@ -736,8 +737,8 @@ function groupList(label,arr,fn,cls=''){
 function drawLibrary(el){
  const s=state,all=s.page==='search',kind=s.page==='cast'?'group':s.page==='works'?'type':'';
  const pool=s.page==='cast'?bios:works;
- const tags=kind?['',...(kind==='type'?['可读原文']:[]),...new Set(pool.map(p=>p[kind]))]:[];
- el.innerHTML=`<div class="folioBody"><h2>${pages[s.page]}</h2>${s.page==='stars'?'<p class="subnote">收藏保存在当前浏览器。</p>':'<input id="seek" type="search" aria-label="检索" placeholder="'+(all?'搜索事件、专题、人物、作品和画作':'搜索'+pages[s.page])+'" value="'+safe(s.q)+'">'}<div class="switches">${tags.map(x=>'<button data-group="'+safe(x)+'" class="'+(s.group===x?'picked':'')+'">'+safe(x||'全部')+'</button>').join('')}</div><div id="results"></div></div>`;
+ const tags=kind?['',...(kind==='type'?['站内全文','原文选读','尚无原文']:[]),...new Set(pool.map(p=>p[kind]))]:[];
+ el.innerHTML=`<div class="folioBody"><h2>${pages[s.page]}</h2>${s.page==='works'?'<p class="subnote" id="workCoverage">目录 '+works.length+' 条 · '+['站内全文','原文选读','尚无原文'].map(k=>k+' '+works.filter(w=>workScope(w)===k).length).join(' · ')+'。整书、期刊和单篇分别列为目录条目，并非全部已收录全文。</p>':''}${s.page==='stars'?'<p class="subnote">收藏保存在当前浏览器。</p>':'<input id="seek" type="search" aria-label="检索" placeholder="'+(all?'搜索事件、专题、人物、作品和画作':'搜索'+pages[s.page])+'" value="'+safe(s.q)+'">'}<div class="switches">${tags.map(x=>'<button data-group="'+safe(x)+'" class="'+(s.group===x?'picked':'')+'">'+safe(x||'全部')+'</button>').join('')}</div><div id="results"></div></div>`;
  if($('seek'))$('seek').oninput=e=>{s.q=e.target.value;libraryRows()};
  libraryRows()
 }
@@ -756,7 +757,7 @@ function libraryRows(){
    else for(const g of new Set(ps.map(p=>p.group)))h+=groupList(safe(g),ps.filter(p=>p.group===g),personTile,'castGrid')
   }
   if(all||s.page==='works'){
-   const ws=works.filter(w=>(s.group==='可读原文'?!!w.reader:!s.group||w.type===s.group)&&hit([w.title,w.text,w.date,w.excerpt,...(w.sections||[]).flat()].join(' '))).sort((a,b)=>Number(b.title.includes(q))-Number(a.title.includes(q)));
+   const ws=works.filter(w=>(['站内全文','原文选读','尚无原文'].includes(s.group)?workScope(w)===s.group:!s.group||w.type===s.group)&&hit([w.title,w.text,w.date,w.original?.text,w.excerpt,...(w.sections||[]).flat()].join(' '))).sort((a,b)=>Number(b.title.includes(q))-Number(a.title.includes(q)));
    found.work=ws.map(keyFor);h+=groupList('著作与相关文献',ws,workTile,'worksList')
   }
   if(all||s.page==='stories'){
