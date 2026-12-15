@@ -40,7 +40,7 @@ function chromeUI(){
   b.disabled=!book.items.some(p=>p.c===+b.dataset.ch);
   if(current)b.scrollIntoView({block:'nearest',inline:'center'})
  }
- if(mode==='cover')$('timeline').scrollLeft=0;
+ if(mode==='cover')$('timeline').scrollLeft=0;syncWalkControls();
 }
 function hallTitle(){
  const p=item();savePainting();
@@ -56,7 +56,7 @@ function render(jump=false){
    if(!window.THREE){startEngine(pos);return} if(!world)world=makeRoom($('room'),i=>go(i,'reading'),advance);
    world.aim(pos);
    hallTitle();
-   $('hint').textContent=innerWidth<720?'上下滑动前行　·　左右环视　·　点画展开':'滚轮前行　·　拖动环视　·　点击画作展开';
+   $('hint').textContent=innerWidth<720?'按住前进／后退行走　·　松手停下　·　左右环视':'按住前进／后退或滚轮行走　·　拖动环视　·　点画展开';
   }catch(err){
    console.warn('3D unavailable',err);flat=true;mode='reading';msg('当前设备无法开启 WebGL，已进入平面读画模式');return render()
   }
@@ -73,6 +73,7 @@ function render(jump=false){
 }
 function pause(){clearTimeout(timer);playing=false}
 function go(i,target=mode,jump=false){
+ stopWalking();
  if(target==='hall'&&!window.THREE&&!flat){pause();startEngine(i);return}
  pause();const old=mode;
  if(flat&&target==='hall'&&old==='reading'&&i===pos&&!jump)target='cover';
@@ -91,7 +92,7 @@ function go(i,target=mode,jump=false){
   effect.onfinish=()=>outline.remove()
  }
 }
-function advance(delta){go(pos+delta,mode==='cover'?'hall':mode)}
+function advance(delta){if(mode==='hall'&&world){moveInHall(delta*180);return}go(pos+delta,mode==='cover'?'hall':mode)}
 function play(){
  if(playing){pause();chromeUI();return}
  go(mode==='cover'||pos===total()-1?0:pos,'reading');
@@ -297,16 +298,7 @@ window.addEventListener('wheel',e=>{
  if(folio.open||mode!=='hall'||e.ctrlKey||dlg.open||!world||!e.deltaY)return;
  e.preventDefault();
  const unit=e.deltaMode===1?32:e.deltaMode===2?720:1;
- const next=world.scroll(e.deltaY*unit);
- if(next===pos)return;
- const chapterChanged=book.items[next].c!==item().c;
- pos=next;hallTitle();
- if(chapterChanged)chromeUI();
- else{
-  $('count').firstChild.nodeValue=pad(pos+1)+' ';
-  $('controls').querySelector('[data-act=prev]').disabled=!pos;
-  $('controls').querySelector('[data-act=next]').disabled=pos===total()-1;
- }
+ moveInHall(e.deltaY*unit,false);
 },{passive:false});
 let touch;
 $('reading').ontouchstart=e=>touch=e.touches[0];
@@ -460,6 +452,86 @@ function detailHTML(s){
  '<details><summary>查阅史料　'+new Set(keyNames).size+'</summary>'+sourceHTML([...new Set(keyNames)])+'</details>'+
  nextPrev(s.id,series,topic)+'</article></div>'
 }
+// Hall buttons translate along the corridor, not between the left/right paintings.
+// The only accumulated value is distance; releasing input never leaves velocity behind.
+let walking=null,walkFrame=0,skipWalkClickUntil=0;
+const walkControls=$('controls');
+const hallCanWalk=()=>mode==='hall'&&!!world&&!folio.open&&!dlg.open;
+function syncWalkControls(){
+ const travel=mode==='hall'&&world?world.travel():null;
+ for(const [act,dir] of [['prev',-1],['next',1]]){
+  const b=walkControls.querySelector('[data-act='+act+']');if(!b)continue;
+  b.disabled=travel?(dir<0?travel.phase<=0:travel.phase>=travel.last):(dir<0?!pos:pos===total()-1);
+  b.classList.toggle('walking',walking?.dir===dir);
+  const label=mode==='hall'?(dir<0?'按住后退，松手停止':'按住前进，松手停止'):(dir<0?'上一幅':'下一幅');
+  b.title=label;b.setAttribute('aria-label',label);
+ }
+}
+function moveInHall(pixels,keepWall=true){
+ if(!hallCanWalk())return false;
+ const before=world.travel().phase,next=world.scroll(pixels,keepWall);
+ if(next!==pos){
+  const chapter=item().c;pos=next;hallTitle();
+  $('count').firstChild.nodeValue=pad(pos+1)+' ';
+  if(chapter!==item().c)for(const b of $('timeline').children){
+   const current=+b.dataset.ch===item().c;b.classList.toggle('now',current);
+   if(current)b.scrollIntoView({block:'nearest',inline:'center'});
+  }
+ }
+ syncWalkControls();return world.travel().phase!==before;
+}
+function stopWalking(){
+ if(walkFrame)cancelAnimationFrame(walkFrame);walkFrame=0;
+ const held=walking;walking=null;
+ if(held){
+  skipWalkClickUntil=performance.now()+500;
+  if(held.pointerId!==undefined&&walkControls.hasPointerCapture(held.pointerId))walkControls.releasePointerCapture(held.pointerId);
+ }
+ syncWalkControls();
+}
+function startWalking(dir,input){
+ if(!hallCanWalk()||walking)return;
+ pause();walking={dir,...input,time:performance.now()};skipWalkClickUntil=Infinity;
+ if(!moveInHall(dir*48)){stopWalking();return}
+ const tick=time=>{
+  walkFrame=0;if(!walking||!hallCanWalk()){stopWalking();return}
+  const dt=Math.min(50,Math.max(0,time-walking.time));walking.time=time;
+  if(dt&&!moveInHall(walking.dir*dt*.6)){stopWalking();return}
+  const {phase,last}=world.travel();if(phase<=0||phase>=last){stopWalking();return}
+  walkFrame=requestAnimationFrame(tick);
+ };
+ walkFrame=requestAnimationFrame(tick);
+}
+const walkButton=e=>e.target.closest?.('#controls [data-act=prev],#controls [data-act=next]');
+walkControls.addEventListener('pointerdown',e=>{
+ const b=walkButton(e);if(!b||b.disabled||!hallCanWalk()||e.button!==0||e.isPrimary===false)return;
+ e.preventDefault();if(walking)return;
+ b.focus({preventScroll:true});
+ // Capture on the stable container, not a button that a toolbar refresh may replace.
+ walkControls.setPointerCapture(e.pointerId);
+ startWalking(b.dataset.act==='next'?1:-1,{pointerId:e.pointerId});
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(type,e=>{
+ if(walking?.pointerId===e.pointerId)stopWalking();
+},true);
+walkControls.addEventListener('click',e=>{
+ const b=walkButton(e);if(!b||mode!=='hall')return;
+ e.preventDefault();e.stopImmediatePropagation();
+ if(!b.disabled&&performance.now()>skipWalkClickUntil)moveInHall(b.dataset.act==='next'?180:-180);
+},true);
+walkControls.addEventListener('contextmenu',e=>{if(walkButton(e)&&mode==='hall')e.preventDefault()});
+document.addEventListener('keydown',e=>{
+ if(!hallCanWalk()||e.altKey||e.ctrlKey||e.metaKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.isContentEditable)return;
+ const key=e.key.toLowerCase(),b=walkButton(e);
+ const dir=({arrowup:-1,arrowleft:-1,arrowdown:1,arrowright:1})[key]||((key===' '||key==='enter')&&b?(b.dataset.act==='next'?1:-1):0);
+ if(!dir)return;e.preventDefault();e.stopImmediatePropagation();
+ if(!e.repeat&&!walking&&(!b||![' ','enter'].includes(key)||!b.disabled))startWalking(dir,{key});
+},true);
+document.addEventListener('keyup',e=>{
+ if(walking?.key===e.key.toLowerCase()){e.preventDefault();e.stopImmediatePropagation();stopWalking()}
+},true);
+for(const type of ['blur','pagehide','resize'])window.addEventListener(type,stopWalking);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWalking()});
 // Reading routes share one dialog and one trail, including searches and positions.
 const {bios,works}=book.archive,profiles=new Map(bios.map(x=>[x.name,x])),keyFor=w=>works.indexOf(w);
 const pages={list:'人生年表',stories:'历史专题',cast:'人物传记',works:'著作诗词',search:'全局搜索',stars:'我的收藏',person:'人物传记',work:'著作诗词',detail:'历史事件',topic:'历史专题'};
@@ -492,6 +564,7 @@ function barTools(v,h){
 document.addEventListener('pointerdown',e=>{const el=$('extras');if(el&&!el.contains(e.target))el.open=false});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('extras')?.open){$('extras').open=false;e.stopImmediatePropagation()}},true);
 function handleTop(k){
+ if(k!=='prev'&&k!=='next')stopWalking();
  if($('extras'))$('extras').open=false;
  if(['search','stars','cast','works'].includes(k)){openIndex({page:k});return true}
  if(k==='wall'&&!byArt(item().uid).length){openIndex();return true}
@@ -584,6 +657,7 @@ function linkedWorks(s,ids){
  return list.length?`<div class="seeWorks">${list.map(w=>direct('work',keyFor(w),icon('read')+'阅读《'+safe(w.title)+'》')).join('')}</div>`:''
 }
 function openIndex(opt={},y=0){
+ stopWalking();
  engineRequest++;$('toast').textContent='';pause();chromeUI();trail=[];state={...blank,...opt};
  if(!folio.open){folio.showModal();try{history.pushState({gallery:true},'')}catch{}}
  renderPage(y)

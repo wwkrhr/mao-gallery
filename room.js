@@ -176,13 +176,13 @@ function makeRoom(host,openArt,advance){
   spin=tilt=0;kick()
  }
  // Wheel distance is authoritative. Never snap to a row or integrate a velocity.
- function scroll(pixels){
+ function scroll(pixels,keepWall=false){
   const last=Math.floor((book.items.length-1)/2);
   const next=Math.max(0,Math.min(last,phase+pixels/720));
   if(next===phase)return selected;
   phase=next;
   const row=Math.round(phase);
-  const wall=side||camera.aspect<1?selected%2:Number(phase>=row+(row===last?0:.25));
+  const wall=keepWall||side||camera.aspect<1?selected%2:Number(phase>=row+(row===last?0:.25));
   selected=Math.min(book.items.length-1,2*row+wall);
   kick();return selected
  }
@@ -225,5 +225,5 @@ function makeRoom(host,openArt,advance){
   const upper=points.filter(v=>v.y<=y+2),anchor={x:upper.reduce((s,v)=>s+v.x,0)/upper.length,y};
   return {x,y,width,height,points,anchor,id}
  }
- return {aim,scroll,bounds,refresh(){for(const k of rows.keys())removeRow(k);kick()},view(){side=!side;aim(selected);return side},size}
+ return {aim,scroll,bounds,travel(){return {phase,last:Math.floor((book.items.length-1)/2)}},refresh(){for(const k of rows.keys())removeRow(k);kick()},view(){side=!side;aim(selected);return side},size}
 }

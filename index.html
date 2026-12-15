@@ -307,7 +307,8 @@ header{z-index:6}
 #artGuide polygon{fill:none;stroke:#ffe1a2;stroke-width:2;stroke-linejoin:round;filter:drop-shadow(0 0 3px #6e300d)}
 #artGuide path{fill:none;stroke:#ffe1a2;stroke-width:1.5}#artGuide circle{fill:#ffe1a2;stroke:#5b2d19;stroke-width:1}
 #hud:not(.docked):after{display:none}
-#controls [data-act=prev],#controls [data-act=next]{min-width:88px;min-height:46px;touch-action:manipulation}
+#controls [data-act=prev],#controls [data-act=next]{min-width:88px;min-height:46px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#controls button.walking{background:#713b1e!important;border-color:#ffe1a2;box-shadow:0 0 0 2px #e7b56b44}
 @media(max-width:840px),(max-aspect-ratio:4/5){
  #controls{position:fixed;left:12px;right:12px;gap:6px;z-index:8;bottom:calc(126px + var(--bottom))}
  #controls [data-act=prev],#controls [data-act=next]{display:inline-flex;min-width:70px;min-height:48px;padding:0 10px;font-size:15px;border-radius:10px;border-color:#d6ad6b;background:#25150af2}
@@ -366,4 +367,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
  -->
-<script src="room.js?v=a3cddea1fe0b" defer></script><script src="reader.js?v=a3cddea1fe0b" defer></script></body></html>
+<script src="room.js?v=84d747e14291" defer></script><script src="reader.js?v=84d747e14291" defer></script></body></html>
