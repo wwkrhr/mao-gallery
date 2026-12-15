@@ -771,6 +771,15 @@ function cmd(a){
  step({page:a})
 }
 folio.addEventListener('click',e=>{
+ const jump=e.target.closest('.workNav a');
+ if(jump){
+  e.preventDefault();const selector=jump.getAttribute('href');
+  if(/^#work(Text|Background|Analysis|Sources)$/.test(selector)){
+   const section=folio.querySelector(selector);section?.scrollIntoView({block:'start'});
+   if(section){section.tabIndex=-1;section.focus({preventScroll:true})}
+  }
+  return
+ }
  const b=e.target.closest('button');
  if(!b){if(e.target===folio)exitBook();return}
  const a=b.dataset;
