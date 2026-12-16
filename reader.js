@@ -826,7 +826,7 @@ function renderPage(y=0,opened=[]){
 function applyPref(){folio.classList.toggle('night',!!pref.dark);folio.style.setProperty('--bodySize',pref.size+'px')}
 const portraitName=n=>n==='文氏'?'文氏（毛泽东母亲）':n;
 const personTile=p=>direct('person',p.name,(p.photo?'<img loading="lazy" decoding="async" src="'+p.photo+'" alt="">':'<i>'+safe(p.name[0])+'</i>')+'<span><b>'+safe(portraitName(p.name))+'</b><small>'+safe(p.years)+'</small></span>');
-const workScope=w=>w.original?.scope==='full'?'全文':(w.verse||w.showPage)&&w.reader?'在线原文':w.original?.text||w.excerpt?'选读':'解读';
+const workScope=w=>w.original?.scope==='full'?'全文':w.original?.text||w.excerpt?'选读':'解读';
 const workTile=w=>direct('work',keyFor(w),'<span>'+safe(w.type)+'</span><b>《'+safe(w.title)+'》'+(workScope(w)==='全文'?'<small class="available">全文</small>':'')+'</b><time>'+safe(w.date)+'</time>','workTile');
 const topicTile=t=>{const p=art(topicArt[t.id]);return direct('topic',t.id,`${p?'<img loading="lazy" src="'+p.img+'" alt="">':''}<small>${safe(t.focus)}</small><b>${safe(t.title)}</b>`)};
 function related(ids){return ids.length?'<section><h4>相关事件</h4>'+ids.map(i=>entry(ev(i))).join('')+'</section>':''}
@@ -842,18 +842,23 @@ function personPage(s){
 }
 function workPage(s){
  const w=works[s.id];s.related=w.ids;
- const text=w.original?.text||w.excerpt||'',full=w.original?.scope==='full',short=(w.verse||w.showPage)&&w.reader&&!full;
+ const text=w.original?.text||w.excerpt||'',full=w.original?.scope==='full';
  const paras=t=>String(t).split(/\n+/).filter(Boolean).map(p=>'<p>'+linkText(p,s)+'</p>').join('');
  const pieces=(w.analysis||w.sections||[]).map(([name,value])=>'<section class="piece"><h4>'+safe(name)+'</h4>'+paras(value)+'</section>').join('');
  const refs=w.references||[];
  const external=(url,label)=>'<a href="'+safe(url)+'" target="_blank" rel="noopener noreferrer">'+safe(label)+'</a>';
  const sources=refs.map(r=>external(r.url,r.name)).join('');
- const source=full?'':external(w.reader||w.url,short?'打开原文':w.reader||w.label==='阅读原文'?'阅读全文':w.label||'延伸阅读');
- const excerpt=text?'<div class="originalText '+(w.verse?'verse':'')+'">'+safe(text)+'</div>':'';
+ const source=full?'':external(w.reader||w.url,w.reader||w.label==='阅读原文'?'阅读全文':w.label||'延伸阅读');
+ const directText=full&&text.length<=900;
+ const stanza=t=>{
+  const body=w.verse?t.split('\n').map(line=>line.length>28?safe(line):
+   (line.match(/[^，。；：！？]+[，。；：！？]*/g)||[line]).map(x=>'<span>'+safe(x)+'</span>').join('')).join('\n'):safe(t);
+  return '<div class="stanza">'+body+'</div>';
+ };
+ const content=directText?text.split(/\n{2,}/).map(stanza).join(''):safe(text);
+ const excerpt=text?'<div class="originalText'+(w.verse?' verse':'')+(directText?' unabridged':'')+'">'+content+'</div>':'';
  let reading='';
- if(short&&navigator.onLine){
-  reading='<iframe class="poemSource" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="'+safe(w.title)+'原文" src="'+safe(w.reader)+'"></iframe>'
- }else if(full&&text.length>900){
+ if(full&&!directText){
   reading='<details class="fileBody"><summary>展开全文</summary>'+excerpt+'</details>'
  }else if(text)reading=(full?'':'<small class="selection">选段</small>')+excerpt;
  const topic=w.verse?'诗文赏读':'内容解析';
@@ -873,7 +878,7 @@ function groupList(label,arr,fn,cls=''){
 function drawLibrary(el){
  const s=state,all=s.page==='search',kind=s.page==='cast'?'group':s.page==='works'?'type':'';
  const pool=s.page==='cast'?bios:works;
- const tags=kind?['',...(kind==='type'?['全文','在线原文','选读','解读']:[]),...new Set(pool.map(p=>p[kind]))]:[];
+ const tags=kind?['',...(kind==='type'?['全文','选读','解读']:[]),...new Set(pool.map(p=>p[kind]))]:[];
  el.innerHTML=`<div class="folioBody"><h2>${pages[s.page]}</h2>${s.page==='stars'?'<p class="subnote">收藏保存在当前浏览器。</p>':'<input id="seek" type="search" aria-label="检索" placeholder="'+(all?'搜索事件、专题、人物、作品和画作':'搜索'+pages[s.page])+'" value="'+safe(s.q)+'">'}<div class="switches">${tags.map(x=>'<button data-group="'+safe(x)+'" class="'+(s.group===x?'picked':'')+'">'+safe(x||'全部')+'</button>').join('')}</div><div id="results"></div></div>`;
  if($('seek'))$('seek').oninput=e=>{s.q=e.target.value;libraryRows()};
  libraryRows()
@@ -893,7 +898,7 @@ function libraryRows(){
    else for(const g of new Set(ps.map(p=>p.group)))h+=groupList(safe(g),ps.filter(p=>p.group===g),personTile,'castGrid')
   }
   if(all||s.page==='works'){
-   const ws=works.filter(w=>(['全文','在线原文','选读','解读'].includes(s.group)?workScope(w)===s.group:!s.group||w.type===s.group)&&hit([w.title,w.text,w.date,w.original?.text,w.excerpt,...(w.sections||[]).flat()].join(' '))).sort((a,b)=>Number(b.title.includes(q))-Number(a.title.includes(q)));
+   const ws=works.filter(w=>(['全文','选读','解读'].includes(s.group)?workScope(w)===s.group:!s.group||w.type===s.group)&&hit([w.title,w.text,w.date,w.original?.text,w.excerpt,...(w.sections||[]).flat()].join(' '))).sort((a,b)=>Number(b.title.includes(q))-Number(a.title.includes(q)));
    found.work=ws.map(keyFor);h+=groupList('著作与相关文献',ws,workTile,'worksList')
   }
   if(all||s.page==='stories'){
