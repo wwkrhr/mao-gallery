@@ -40,7 +40,7 @@ function chromeUI(){
   b.disabled=!book.items.some(p=>p.c===+b.dataset.ch);
   if(current)b.scrollIntoView({block:'nearest',inline:'center'})
  }
- if(mode==='cover')$('timeline').scrollLeft=0;syncWalkControls();
+ if(mode==='cover')$('timeline').scrollLeft=0;syncWalkControls();updateBar();
 }
 function hallTitle(){
  const p=item();savePainting();
@@ -48,7 +48,7 @@ function hallTitle(){
  $('focus').textContent=p.title; wallUI(p,false);
 }
 function render(jump=false){
- document.body.dataset.mode=mode;
+ document.body.dataset.mode=mode;if(mode!=='hall')quietGuide();
  if(mode!=='cover')savePainting();else offerResume();const p=item(),chapter='第'+digits[p.c]+'章　'+book.chapters[p.c].name;
  if(mode==='hall'){
   if(flat){mode='reading';return render()}
@@ -61,7 +61,7 @@ function render(jump=false){
    console.warn('3D unavailable',err);flat=true;mode='reading';msg('当前设备无法开启 WebGL，已进入平面读画模式');return render()
   }
  }else if(mode==='reading'){
-  $('picture').src=p.img;$('picture').alt=p.title;
+  paintReading(p);
   $('credit').textContent=p.custom?'自选配图':'AI 油画 · 历史情境示意';
   $('chapter').textContent=chapter;$('heading').textContent=p.title;
   $('period').textContent=[p.year,age(p),p.place].filter(Boolean).join('　·　');$('story').innerHTML=linkText(p.body,{});
@@ -103,7 +103,7 @@ function play(){
   pos++;render();timer=setTimeout(tick,delay*1000)
  },delay*1000)
 }
-function popup(title,html){
+function popup(title,html){quietGuide();
  pause();chromeUI();
  panel.innerHTML='<div class="bar"><h3>'+safe(title)+'</h3>'+btn('close','close','关闭',false,'close')+'</div>'+html;
  if(!dlg.open)dlg.showModal();panel.scrollTop=0
@@ -129,7 +129,7 @@ function cite(){
  }).join('')+(p.links.length?'':'<p>本幅暂未附出处。</p>'))
 }
 function help(){
- popup('观展指南','<p>点击「人生年表」或按 Y 检索事件。◆ 表示重点深读。点击姓名读人物小传，点有下划线的篇名读作品。按人物、年龄或故事线筛选，点开专题串读。返回上页保留筛选，按 Esc 或点右上角关闭回原处。插画与路线图为示意，出处链接需联网。</p><p>滚轮直接控制前后移动，停滚即停。方向键逐幅浏览。拖动画面环视，按 V 在沿廊视角和侧视之间切换。手机上可上下滑动或点底部箭头。</p><p>点击画作或按 Enter 读画。按 Esc 回长廊，再按一次回封面。点底部年份直达章节。全局搜索 S　图录 G　全屏 F　配乐 M　读画时隐藏文字 T　。</p><p>空格开始或暂停自动读画。切换画作、查看出处或打开菜单会暂停播放。</p><label>每幅停留时间　<select id="interval">'+[6,10,15,20,30,45].map(n=>'<option '+(n===delay?'selected':'')+' value="'+n+'">'+n+' 秒</option>').join('')+'</select></label><p>年龄按画面所列年份内可能的周岁范围显示。生日为 1893 年 12 月 26 日，逝世于 1976 年 9 月 9 日。跨年条目取整个区间。尾声按主题回望。</p><p>画作由 AI 绘制，人物相貌、衣饰、建筑与场景可能有偏差。史料入口附在各幅展签后。配乐为浏览器合成的原创旋律。阅读进度和收藏仅保存在本机当前浏览器。</p>');
+ popup('观展指南','<p>点击「人生年表」或按 Y 检索事件。◆ 表示重点深读。点击姓名读人物小传，点有下划线的篇名读作品。按人物、年龄或故事线筛选，点开专题串读。返回上页保留筛选，按 Esc 或点右上角关闭回原处。插画与路线图为示意，出处链接需联网。</p><p>滚轮或按住前后按钮行走。左右拖动地面或按 A、D 横移，拖动画面环视。点「换侧」看对面，点「看墙」正对画作。停在画前自动讲解，点「讲解」可静音。</p><p>点击画作或按 Enter 读画。按 Esc 回长廊，再按一次回封面。点底部年份直达章节。全局搜索 S　图录 G　全屏 F　配乐 M　读画时隐藏文字 T　。</p><p>空格开始或暂停自动读画。切换画作、查看出处或打开菜单会暂停播放。</p><label>每幅停留时间　<select id="interval">'+[6,10,15,20,30,45].map(n=>'<option '+(n===delay?'selected':'')+' value="'+n+'">'+n+' 秒</option>').join('')+'</select></label><p>年龄按画面所列年份内可能的周岁范围显示。生日为 1893 年 12 月 26 日，逝世于 1976 年 9 月 9 日。跨年条目取整个区间。尾声按主题回望。</p><p>画作由 AI 绘制，人物相貌、衣饰、建筑与场景可能有偏差。史料入口附在各幅展签后。配乐为浏览器合成的原创旋律。阅读进度和收藏仅保存在本机当前浏览器。</p>');
  $('interval').onchange=e=>delay=+e.target.value
 }
 async function music(){
@@ -486,6 +486,7 @@ function stopWalking(){
  if(held){
   skipWalkClickUntil=performance.now()+500;
   if(held.pointerId!==undefined&&walkControls.hasPointerCapture(held.pointerId))walkControls.releasePointerCapture(held.pointerId);
+  if(hallCanWalk())checkNarration(pos,!!world.bounds(pos));
  }
  syncWalkControls();
 }
@@ -532,6 +533,147 @@ document.addEventListener('keyup',e=>{
 },true);
 for(const type of ['blur','pagehide','resize'])window.addEventListener(type,stopWalking);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWalking()});
+// The audio files and wall panels use the same painting records as the reader.
+const narrator=new Audio();
+narrator.preload='none';
+let narrated=true,heard=-1,nearby=-1,voiceTimer=0,voiceRun=0,welcoming=false;
+try{narrated=localStorage.getItem('gallery4.voice')!=='off'}catch{}
+function voiceUI(){
+ const b=document.querySelector('[data-act=voice]');
+ if(!b)return;
+ b.classList.toggle('speaking',!narrator.paused);
+ b.setAttribute('aria-pressed',String(narrated));
+ b.title=narrated?'关闭自动讲解':'开启自动讲解';
+ b.setAttribute('aria-label',b.title);
+ b.innerHTML=icon(narrated?'sound':'mute')+'<span>'+(narrated?'讲解':'静音')+'</span>';
+}
+function quietGuide(){
+ clearTimeout(voiceTimer);voiceRun++;welcoming=false;nearby=-1;
+ narrator.pause();narrator.onended=null;narrator.onerror=null;voiceUI()
+}
+function canNarrate(){
+ return narrated&&mode==='hall'&&!document.hidden&&!folio.open&&!dlg.open
+}
+function say(id){
+ const run=++voiceRun;
+ const src=id<0?book.introAudio:book.items[id]?.audio;
+ if(!src)return;
+ const current=()=>run===voiceRun;
+ const fail=()=>{
+  if(!current())return;
+  narrator.onerror=null;welcoming=false;
+  if(id<0){if(nearby>=0)checkNarration(nearby,true);return}
+  narrated=false;voiceUI();msg('轻点「静音」开启讲解')
+ };
+ narrator.onended=()=>{
+  if(!current())return;
+  welcoming=false;voiceUI();
+  if(id<0&&canNarrate()&&nearby>=0)checkNarration(nearby,true)
+ };
+ narrator.onerror=fail;
+ narrator.src=src;narrator.play().then(()=>{if(current())voiceUI()}).catch(fail)
+}
+function welcome(){
+ if(narrated&&mode==='cover'&&!welcoming){welcoming=true;heard=-1;say(-1)}
+}
+function checkNarration(id,visible){
+ if(!canNarrate())return;
+ if(id!==nearby||!visible){
+  if(!welcoming||nearby!==-1)quietGuide();
+  heard=-1;nearby=visible?id:-1
+ }
+ clearTimeout(voiceTimer);
+ if(!visible||welcoming||heard===id)return;
+ voiceTimer=setTimeout(()=>{
+  if(!canNarrate()||id!==pos||nearby!==id||walking)return;
+  heard=id;say(id)
+ },700)
+}
+function toggleVoice(){
+ narrated=!narrated;quietGuide();heard=-1;
+ try{localStorage.setItem('gallery4.voice',narrated?'on':'off')}catch{}
+ if(narrated){nearby=heard=pos;say(pos)}
+ voiceUI()
+}
+function selectWall(id){
+ pos=id;hallTitle();syncWalkControls();
+ $('count').firstChild.nodeValue=pad(pos+1)+' ';
+ for(const b of $('timeline').children)b.classList.toggle('now',+b.dataset.ch===item().c)
+}
+document.addEventListener('keydown',e=>{
+ if(!hallCanWalk()||e.altKey||e.ctrlKey||e.metaKey||e.target.isContentEditable)return;
+ const k=e.key.toLowerCase();
+ if(k==='a'||k==='d'){
+  e.preventDefault();world.strafe(k==='a'?-.2:.2)
+ }
+});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)quietGuide();
+ else if(canNarrate())checkNarration(pos,!!world?.bounds(pos))
+});
+window.addEventListener('pagehide',quietGuide);
+dlg.addEventListener('close',()=>{if(canNarrate())checkNarration(pos,!!world?.bounds(pos))});
+function chapterMenu(){
+ popup('选择篇章','<div class="chapterList">'+book.chapters.map((c,i)=>'<button data-jump="'+i+'" class="'+(item().c===i?'active':'')+'"><small>'+safe(c.range)+'</small>'+safe(c.name)+'</button>').join('')+'</div>');
+ panel.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{
+  dlg.close();go(book.items.findIndex(p=>p.c===+b.dataset.jump),mode==='reading'?'reading':'hall',true)
+ })
+}
+function updateBar(){
+ const menu=$('extras')?.querySelector('div');
+ if(menu){
+  for(const name of ['stars','grid']){
+   const b=document.querySelector('#tools>[data-act='+name+']');
+   if(b&&!b.offsetWidth){b.innerHTML+='<span>'+b.title+'</span>';menu.prepend(b)}
+  }
+ }
+ if(mode==='cover')return;
+ const prev=$('controls').querySelector('[data-act=prev] span'),next=$('controls').querySelector('[data-act=next] span');
+ if(mode==='reading'){prev.textContent='上一幅';next.textContent='下一幅'}
+ if(mode==='hall'){
+  $('controls').insertAdjacentHTML('beforeend',btn('across','','换侧')+btn('wall','','事件'));
+  voiceUI()
+ }
+}
+// Display an already decoded frame, or the matching tile, in the same task as the caption.
+let imageStamp=0;
+const photoCache=new Map();
+function photograph(p){
+ if(!p)return;
+ if(photoCache.has(p.img))return photoCache.get(p.img);
+ const im=new Image();im.decoding='async';im.src=p.img;
+ const task=im.decode?im.decode():new Promise((yes,no)=>{im.onload=yes;im.onerror=no});
+ const entry={im,ready:false,task:null};
+ entry.task=task.then(()=>{entry.ready=true;return im}).catch(()=>{photoCache.delete(p.img);return null});
+ photoCache.set(p.img,entry);
+ if(photoCache.size>6)photoCache.delete(photoCache.keys().next().value);
+ return entry
+}
+function paintReading(p){
+ const stamp=++imageStamp;
+ const entry=photograph(p);
+ const show=node=>{
+  node.id='picture';node.setAttribute('aria-label',p.title);node.dataset.uid=p.uid;
+  if(node.tagName==='IMG')node.alt=p.title;
+  $('picture').replaceWith(node)
+ };
+ if(entry.ready)show(entry.im);
+ else{
+  const c=document.createElement('canvas');c.width=720;c.height=480;c.setAttribute('role','img');
+  const g=c.getContext('2d');g.fillStyle='#372116';g.fillRect(0,0,720,480);g.font='34px serif';g.fillStyle='#dfbf94';g.textAlign='center';g.fillText('正在载入画作',360,250);
+  const preview=()=>{
+   if(stamp!==imageStamp||!previewSheet.naturalWidth||p.tile==null||p.custom)return;
+   g.drawImage(previewSheet,p.tile%12*144,Math.floor(p.tile/12)*96,144,96,0,0,720,480)
+  };
+  preview();show(c);
+  if(!previewSheet.naturalWidth)warmPictures().then(preview);
+  entry.task.then(im=>{
+   if(stamp!==imageStamp||mode!=='reading'||item()!==p)return;
+   if(im)show(im);else if(!previewSheet.naturalWidth||p.custom){g.fillStyle='#372116';g.fillRect(0,0,720,480);g.fillStyle='#f7e3bb';g.fillText('画作暂未加载',360,250)}
+  })
+ }
+ for(const i of [pos+1,pos-1])photograph(book.items[i])
+}
 // Reading routes share one dialog and one trail, including searches and positions.
 const {bios,works}=book.archive,profiles=new Map(bios.map(x=>[x.name,x])),keyFor=w=>works.indexOf(w);
 const pages={list:'人生年表',stories:'历史专题',cast:'人物传记',works:'著作诗词',search:'全局搜索',stars:'我的收藏',person:'人物传记',work:'著作诗词',detail:'历史事件',topic:'历史专题'};
@@ -558,12 +700,16 @@ paths.more='M4 12h1m6.5 0h1m6.5 0h1';
 const tabs=(mobile,s)=>`<div class="bookTabs ${mobile?'low':'high'}">${(mobile?['home',...bookTabs]:bookTabs).map((k,i)=>command(k,(mobile?icon(['home','calendar','story','user','read'][i]):'')+(mobile?['长廊','年表','专题','人物','著作'][i]:pages[k]),k===(pageParent[s]||s)?'picked':'')).join('')}</div>`;
 function barTools(v,h){
  const normal=[btn('years','calendar','人生年表'),btn('stories','story','历史专题'),btn('cast','user','人物传记'),btn('works','read','著作诗词')].join('');
- return (h?btn('view','view',side?'正视':'侧视'):v?btn('text','view',$('reading').classList.contains('bare')?'显示文字':'隐藏文字'):'')+`<div class="wideNav">${normal}</div>`+
+ return (h?btn('voice','sound','讲解开')+btn('view','view',side?'全景':'看墙'):v?btn('text','view',$('reading').classList.contains('bare')?'显示文字':'隐藏文字'):'')+((h||v)?btn('chapters','calendar','篇章',true,'compactChapters'):'')+`<div class="wideNav">${normal}</div>`+
  btn('search','find','全局搜索',false)+btn('stars','save','我的收藏',false)+btn('grid','grid','图录',false)+'<details id="extras"><summary aria-label="更多工具" title="更多工具">'+icon('more')+'</summary><div>'+(template?btn('edit','edit','编辑'):'')+btn('music',muted?'mute':'sound',muted?'开启配乐':'关闭配乐')+btn('full','full',document.fullscreenElement?'退出全屏':'全屏')+btn('help','help','使用说明')+'</div></details>';
 }
 document.addEventListener('pointerdown',e=>{const el=$('extras');if(el&&!el.contains(e.target))el.open=false});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('extras')?.open){$('extras').open=false;e.stopImmediatePropagation()}},true);
 function handleTop(k){
+ if(k==='start')welcome();
+ if(k==='voice'){toggleVoice();return true}
+ if(k==='across'&&world){stopWalking();world.opposite();return true}
+ if(k==='chapters'){stopWalking();chapterMenu();return true}
  if(k!=='prev'&&k!=='next')stopWalking();
  if($('extras'))$('extras').open=false;
  if(['search','stars','cast','works'].includes(k)){openIndex({page:k});return true}
@@ -584,29 +730,6 @@ function warmPictures(){
 if(template)warmPictures();
 else {
  for(const name of ['pointerenter','focus','pointerdown'])document.querySelector('[data-act=start]').addEventListener(name,warmPictures,{once:true});
-}
-function placeLabel(rect,id){
- const box=$('hud'),p=book.items[id],tiny=innerWidth<620;
- let guide=$('artGuide');
- if(!guide){guide=document.createElementNS('http://www.w3.org/2000/svg','svg');guide.id='artGuide';guide.setAttribute('aria-hidden','true');guide.innerHTML='<polygon/><path/><circle r="4"/>';$('hall').append(guide)}
- // Never float an unrelated caption in the middle when its painting is off-screen.
- box.dataset.resolved=String(id);
- const visible=!!rect&&rect.id===id;box.style.visibility=visible?'visible':'hidden';guide.style.display=visible?'block':'none';
- if(!visible)return;
- box.dataset.uid=p.uid;box.dataset.painting=String(id);
- $('focus').textContent=p.title;
- $('hallChapter').textContent='画作 '+pad(id+1)+'　·　'+p.year+'　/　'+book.chapters[p.c].name;
- const excerpt=(p.body||'').match(/[^。！？]+[。！？]?/g)||[''];
- $('blurb').textContent=excerpt[0].length<15&&excerpt[1]?excerpt.slice(0,2).join(''):excerpt[0];
- const sw=innerWidth,sh=innerHeight,anchor=rect.anchor,margin=tiny?12:Math.round(sw*.035);
- const left=Math.max(margin,Math.min(sw-box.offsetWidth-margin,anchor.x-box.offsetWidth/2));
- const top=Math.max(tiny?62:sh<600?55:78,Math.min(sh*.32,rect.y-box.offsetHeight-18));
- box.style.transform='translate3d('+Math.round(left)+'px,'+Math.round(top)+'px,0)';
- guide.setAttribute('viewBox','0 0 '+sw+' '+sh);guide.dataset.painting=String(id);
- guide.querySelector('polygon').setAttribute('points',rect.points.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' '));
- const sx=Math.max(left+8,Math.min(left+box.offsetWidth-8,anchor.x)),sy=Math.max(top,Math.min(top+box.offsetHeight,anchor.y));
- guide.querySelector('path').setAttribute('d','M '+sx+' '+sy+' L '+anchor.x+' '+anchor.y);
- guide.querySelector('circle').setAttribute('cx',anchor.x);guide.querySelector('circle').setAttribute('cy',anchor.y);
 }
 let engineLoading;
 function startEngine(i){
@@ -657,7 +780,7 @@ function linkedWorks(s,ids){
  return list.length?`<div class="seeWorks">${list.map(w=>direct('work',keyFor(w),icon('read')+'阅读《'+safe(w.title)+'》')).join('')}</div>`:''
 }
 function openIndex(opt={},y=0){
- stopWalking();
+ stopWalking();quietGuide();
  engineRequest++;$('toast').textContent='';pause();chromeUI();trail=[];state={...blank,...opt};
  if(!folio.open){folio.showModal();try{history.pushState({gallery:true},'')}catch{}}
  renderPage(y)
@@ -672,6 +795,7 @@ function back(){
 }
 function exitBook(pop=false){
  saveLast();folio.close();trail=[];folio.replaceChildren();if(mode==='cover')offerResume();
+ if(canNarrate())checkNarration(pos,!!world?.bounds(pos));
  if(!pop&&history.state?.gallery)history.back()
 }
 window.addEventListener('popstate',()=>{
@@ -702,8 +826,8 @@ function renderPage(y=0,opened=[]){
 function applyPref(){folio.classList.toggle('night',!!pref.dark);folio.style.setProperty('--bodySize',pref.size+'px')}
 const portraitName=n=>n==='文氏'?'文氏（毛泽东母亲）':n;
 const personTile=p=>direct('person',p.name,(p.photo?'<img loading="lazy" decoding="async" src="'+p.photo+'" alt="">':'<i>'+safe(p.name[0])+'</i>')+'<span><b>'+safe(portraitName(p.name))+'</b><small>'+safe(p.years)+'</small></span>');
-const workScope=w=>w.original?.scope==='full'?'站内全文':w.original?.text||w.excerpt?'原文选读':'尚无原文';
-const workTile=w=>direct('work',keyFor(w),`<span>${safe(w.type)}</span><b>《${safe(w.title)}》<small class="available">${w.original?.scope==='full'?'站内全文':w.excerpt||w.original?'原文选读':'背景·解析'}</small></b><time>${safe(w.date)}</time>`,'workTile');
+const workScope=w=>w.original?.scope==='full'?'全文':(w.verse||w.showPage)&&w.reader?'在线原文':w.original?.text||w.excerpt?'选读':'解读';
+const workTile=w=>direct('work',keyFor(w),'<span>'+safe(w.type)+'</span><b>《'+safe(w.title)+'》'+(workScope(w)==='全文'?'<small class="available">全文</small>':'')+'</b><time>'+safe(w.date)+'</time>','workTile');
 const topicTile=t=>{const p=art(topicArt[t.id]);return direct('topic',t.id,`${p?'<img loading="lazy" src="'+p.img+'" alt="">':''}<small>${safe(t.focus)}</small><b>${safe(t.title)}</b>`)};
 function related(ids){return ids.length?'<section><h4>相关事件</h4>'+ids.map(i=>entry(ev(i))).join('')+'</section>':''}
 function personPage(s){
@@ -718,14 +842,26 @@ function personPage(s){
 }
 function workPage(s){
  const w=works[s.id];s.related=w.ids;
- const original=w.original?.text||w.excerpt||'',full=w.original?.scope==='full';
- const scope=full?'原文全文':original?'原文选段':'原文收录说明';
- const scopeNote=w.original?.note||(original?'本页收录的是选段，不是全文；背景和解析为编写内容，与原文分开呈现。':'本条尚未收录可核对的原文。以下先提供背景与解析，不将内容概述冒充原文。');
- const paragraphs=text=>String(text).split(/\n+/).filter(Boolean).map(t=>'<p>'+linkText(t,s)+'</p>').join('');
- const pieces=(w.analysis||w.sections||[]).map(([title,t])=>'<section class="piece"><h4>'+safe(title)+'</h4>'+paragraphs(t)+'</section>').join('');
- const refs=w.references?.length?w.references:[{name:w.source,url:w.url,note:'作品出处与延伸阅读。'}];
- const sources=refs.map((r,i)=>'<div class="sourceCard"><h4>'+String(i+1)+'. '+safe(r.name)+'</h4>'+(r.note?'<p>'+safe(r.note)+'</p>':'')+'<a href="'+safe(r.url)+'" target="_blank" rel="noopener noreferrer">核对来源</a>'+(r.checked?' <small>核对于 '+safe(r.checked)+'</small>':'')+'</div>').join('');
- return `<article class="prose essayPage"><div class="eyebrow">${safe(w.type)} · 站内阅读</div><h2>《${safe(w.title)}》</h2><div class="dateStamp">${safe(w.date)}</div><nav class="workNav" aria-label="作品阅读目录"><a href="#workText">${scope}</a><a href="#workBackground">写作背景</a><a href="#workAnalysis">内容解析</a><a href="#workSources">资料对照</a></nav><section class="workSection" id="workText"><h3>${scope}</h3>${original?'<div class="originalText '+(w.verse?'verse':'')+'">'+safe(original)+'</div>':''}<p class="scopeNote">${safe(scopeNote)}</p></section><section class="workSection" id="workBackground"><h3>写作背景与内容提要</h3>${paragraphs(w.background||w.text)}</section><section class="workSection" id="workAnalysis"><h3>内容解析</h3>${pieces||'<p class="scopeNote">本条尚待补充独立解析。</p>'}</section><section class="workSection" id="workSources"><h3>资料对照 · ${refs.length} 个来源</h3><p class="scopeNote">${full?'全文已在上方呈现；下列链接供核对出处。':'本页原文尚未收全；下列链接可用于查找全文与核对出处。'}不同来源的编排、文字与解释可能有差异。</p><div class="sourceCards">${sources}</div></section>${related(w.ids)}${turnOther('work',s.id,s.chain||works.map(keyFor))}</article>`
+ const text=w.original?.text||w.excerpt||'',full=w.original?.scope==='full',short=(w.verse||w.showPage)&&w.reader&&!full;
+ const paras=t=>String(t).split(/\n+/).filter(Boolean).map(p=>'<p>'+linkText(p,s)+'</p>').join('');
+ const pieces=(w.analysis||w.sections||[]).map(([name,value])=>'<section class="piece"><h4>'+safe(name)+'</h4>'+paras(value)+'</section>').join('');
+ const refs=w.references||[];
+ const external=(url,label)=>'<a href="'+safe(url)+'" target="_blank" rel="noopener noreferrer">'+safe(label)+'</a>';
+ const sources=refs.map(r=>external(r.url,r.name)).join('');
+ const source=full?'':external(w.reader||w.url,short?'打开原文':w.reader||w.label==='阅读原文'?'阅读全文':w.label||'延伸阅读');
+ const excerpt=text?'<div class="originalText '+(w.verse?'verse':'')+'">'+safe(text)+'</div>':'';
+ let reading='';
+ if(short&&navigator.onLine){
+  reading='<iframe class="poemSource" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="'+safe(w.title)+'原文" src="'+safe(w.reader)+'"></iframe>'
+ }else if(full&&text.length>900){
+  reading='<details class="fileBody"><summary>展开全文</summary>'+excerpt+'</details>'
+ }else if(text)reading=(full?'':'<small class="selection">选段</small>')+excerpt;
+ const topic=w.verse?'诗文赏读':'内容解析';
+ const start=reading||source?'<section class="workSection" id="workText">'+reading+(source?'<div class="readOut">'+source+'<small>'+safe(w.readerName||w.source)+'</small></div>':'')+'</section>':'';
+ return '<article class="prose essayPage workReader"><div class="eyebrow">'+safe(w.type)+'</div><h2>《'+safe(w.title)+'》</h2><div class="dateStamp">'+safe(w.date)+'</div>'+start+
+ '<nav class="workNav" aria-label="作品阅读目录"><a href="#workBackground">背景</a><a href="#workAnalysis">'+topic+'</a><a href="#workSources">出处</a></nav>'+
+ '<section class="workSection" id="workBackground"><h3>写作背景</h3>'+paras(w.background||w.text)+'</section><section class="workSection" id="workAnalysis"><h3>'+topic+'</h3>'+pieces+'</section>'+
+ '<section class="workSection" id="workSources"><h3>出处</h3><div class="readOut">'+sources+'</div></section>'+related(w.ids)+turnOther('work',s.id,s.chain||works.map(keyFor))+'</article>'
 }
 function turnOther(k,id,arr){
  const n=arr.indexOf(id);
@@ -737,8 +873,8 @@ function groupList(label,arr,fn,cls=''){
 function drawLibrary(el){
  const s=state,all=s.page==='search',kind=s.page==='cast'?'group':s.page==='works'?'type':'';
  const pool=s.page==='cast'?bios:works;
- const tags=kind?['',...(kind==='type'?['站内全文','原文选读','尚无原文']:[]),...new Set(pool.map(p=>p[kind]))]:[];
- el.innerHTML=`<div class="folioBody"><h2>${pages[s.page]}</h2>${s.page==='works'?'<p class="subnote" id="workCoverage">目录 '+works.length+' 条 · '+['站内全文','原文选读','尚无原文'].map(k=>k+' '+works.filter(w=>workScope(w)===k).length).join(' · ')+'。整书、期刊和单篇分别列为目录条目，并非全部已收录全文。</p>':''}${s.page==='stars'?'<p class="subnote">收藏保存在当前浏览器。</p>':'<input id="seek" type="search" aria-label="检索" placeholder="'+(all?'搜索事件、专题、人物、作品和画作':'搜索'+pages[s.page])+'" value="'+safe(s.q)+'">'}<div class="switches">${tags.map(x=>'<button data-group="'+safe(x)+'" class="'+(s.group===x?'picked':'')+'">'+safe(x||'全部')+'</button>').join('')}</div><div id="results"></div></div>`;
+ const tags=kind?['',...(kind==='type'?['全文','在线原文','选读','解读']:[]),...new Set(pool.map(p=>p[kind]))]:[];
+ el.innerHTML=`<div class="folioBody"><h2>${pages[s.page]}</h2>${s.page==='stars'?'<p class="subnote">收藏保存在当前浏览器。</p>':'<input id="seek" type="search" aria-label="检索" placeholder="'+(all?'搜索事件、专题、人物、作品和画作':'搜索'+pages[s.page])+'" value="'+safe(s.q)+'">'}<div class="switches">${tags.map(x=>'<button data-group="'+safe(x)+'" class="'+(s.group===x?'picked':'')+'">'+safe(x||'全部')+'</button>').join('')}</div><div id="results"></div></div>`;
  if($('seek'))$('seek').oninput=e=>{s.q=e.target.value;libraryRows()};
  libraryRows()
 }
@@ -757,7 +893,7 @@ function libraryRows(){
    else for(const g of new Set(ps.map(p=>p.group)))h+=groupList(safe(g),ps.filter(p=>p.group===g),personTile,'castGrid')
   }
   if(all||s.page==='works'){
-   const ws=works.filter(w=>(['站内全文','原文选读','尚无原文'].includes(s.group)?workScope(w)===s.group:!s.group||w.type===s.group)&&hit([w.title,w.text,w.date,w.original?.text,w.excerpt,...(w.sections||[]).flat()].join(' '))).sort((a,b)=>Number(b.title.includes(q))-Number(a.title.includes(q)));
+   const ws=works.filter(w=>(['全文','在线原文','选读','解读'].includes(s.group)?workScope(w)===s.group:!s.group||w.type===s.group)&&hit([w.title,w.text,w.date,w.original?.text,w.excerpt,...(w.sections||[]).flat()].join(' '))).sort((a,b)=>Number(b.title.includes(q))-Number(a.title.includes(q)));
    found.work=ws.map(keyFor);h+=groupList('著作与相关文献',ws,workTile,'worksList')
   }
   if(all||s.page==='stories'){
@@ -816,16 +952,6 @@ function openTarget(b){
  step({page,id,chain,sequence})
 }
 function cmd(a){
- if(a==='original'){
-  state.read=!state.read;
-  const el=folio.querySelector('.frameSlot');
-  if(state.read){
-   const page=document.createElement('template');page.innerHTML=workPage(state);
-   el.replaceChildren(...page.content.querySelector('.frameSlot').childNodes);
-   el.previousElementSibling.scrollIntoView({block:'start'})
-  }else el.replaceChildren();
-  folio.querySelector('[data-cmd=original]').textContent=state.read?'收起原文':'本页读原文';return
- }
  if(a==='enlarge'){
   const el=folio.querySelector('.historical');
   el.classList.toggle('zoomed');el.querySelector('button').setAttribute('aria-label',el.classList.contains('zoomed')?'收起肖像':'放大人物肖像');return
@@ -873,7 +999,7 @@ $('story').addEventListener('click',e=>{const el=e.target.closest('[data-open]')
 $('mobileNav').innerHTML=tabs(true,'home');
 $('mobileNav').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
- if(b.dataset.cmd==='home')go(mode==='cover'?0:pos,'hall');else openIndex({page:b.dataset.cmd});
+ if(b.dataset.cmd==='home'){if(mode==='cover')welcome();go(mode==='cover'?0:pos,'hall')}else openIndex({page:b.dataset.cmd});
 };
 window.addEventListener('pagehide',saveLast);
 if(!window.HTMLDialogElement||!folio.showModal){
