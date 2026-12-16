@@ -74,6 +74,7 @@ function render(jump=false){
 function pause(){clearTimeout(timer);playing=false}
 function go(i,target=mode,jump=false){
  stopWalking();
+ engineRequest++;
  if(target==='hall'&&!window.THREE&&!flat){pause();startEngine(i);return}
  pause();const old=mode;
  if(flat&&target==='hall'&&old==='reading'&&i===pos&&!jump)target='cover';
@@ -662,8 +663,8 @@ function paintReading(p){
   const c=document.createElement('canvas');c.width=720;c.height=480;c.setAttribute('role','img');
   const g=c.getContext('2d');g.fillStyle='#372116';g.fillRect(0,0,720,480);g.font='34px serif';g.fillStyle='#dfbf94';g.textAlign='center';g.fillText('正在载入画作',360,250);
   const preview=()=>{
-   if(stamp!==imageStamp||!previewSheet.naturalWidth||p.tile==null||p.custom)return;
-   g.drawImage(previewSheet,p.tile%12*144,Math.floor(p.tile/12)*96,144,96,0,0,720,480)
+   if(stamp!==imageStamp||entry.ready)return;
+   drawTile(g,p,720,480)
   };
   preview();show(c);
   if(!previewSheet.naturalWidth)warmPictures().then(preview);
@@ -717,33 +718,61 @@ function handleTop(k){
  if(k==='home'&&mode==='hall')engineRequest++;
  return false
 }
+const mobileHall=matchMedia('(max-width:760px), (pointer:coarse)').matches;
 const previewSheet=new Image();
-let sheetReady;
+let sheetReady,engineLoading;
+function drawTile(ctx,p,w,h){
+ if(!previewSheet.naturalWidth||p.tile==null||p.custom)return false;
+ const tw=previewSheet.naturalWidth/12,th=tw*2/3;
+ ctx.drawImage(previewSheet,p.tile%12*tw,Math.floor(p.tile/12)*th,tw,th,0,0,w,h);
+ return true
+}
 function warmPictures(){
  if(!sheetReady)sheetReady=new Promise(done=>{
-  previewSheet.onload=previewSheet.onerror=done;
-  previewSheet.src=book.previews;
-  setTimeout(done,2800)
+  previewSheet.onload=()=>done(true);
+  previewSheet.onerror=()=>{
+   if(previewSheet.getAttribute('src')!==book.previews)previewSheet.src=book.previews;
+   else done(false)
+  };
+  previewSheet.src=mobileHall&&book.mobilePreviews||book.previews;
  });
  return sheetReady;
 }
-if(template)warmPictures();
-else {
+function prepareEngine(){
+ if(window.THREE)return Promise.resolve();
+ if(!engineLoading){
+  const tag=document.createElement('script');
+  engineLoading=new Promise((ok,no)=>{
+   tag.onload=()=>window.THREE?ok():no();
+   tag.onerror=no;tag.src='engine.js';document.head.append(tag);
+  }).catch(err=>{engineLoading=null;tag.remove();throw err});
+ }
+ return engineLoading;
+}
+if(template||mobileHall)warmPictures();
+if(mobileHall){
+ prepareEngine().then(()=>{
+  if(window.requestIdleCallback)requestIdleCallback(prepareRenderer);
+  else setTimeout(prepareRenderer,180)
+ }).catch(()=>{}); // A tap retries if the speculative request failed.
+}else if(!template){
  for(const name of ['pointerenter','focus','pointerdown'])document.querySelector('[data-act=start]').addEventListener(name,warmPictures,{once:true});
 }
-let engineLoading;
 function startEngine(i){
  const serial=++engineRequest;
- if(!engineLoading){
-  $('toast').textContent='正在载入长廊…';
-  engineLoading=new Promise((ok,no)=>{
-   const tag=document.createElement('script');tag.src='engine.js';tag.onload=ok;tag.onerror=no;document.head.append(tag);
-   setTimeout(no,11000);
-  });
+ $('toast').textContent='正在载入长廊…';
+ warmPictures();
+ const timer=setTimeout(()=>fallback(),11000);
+ function fallback(){
+  clearTimeout(timer);
+  if(serial!==engineRequest)return;
+  go(i,'reading',true);msg('长廊暂未加载，已切换为图文阅读')
  }
- Promise.all([engineLoading,warmPictures()]).then(()=>{if(serial===engineRequest&&window.THREE){$('toast').textContent='';go(i,'hall',true)}},()=>{
-  engineLoading=null;if(serial===engineRequest){go(i,'reading',true);msg('长廊暂未加载，已切换为图文阅读')}
- });
+ prepareEngine().then(()=>{
+  clearTimeout(timer);
+  if(serial!==engineRequest)return;
+  $('toast').textContent='';go(i,'hall',true)
+ },fallback)
 }
 function savePainting(){
  if(folio.open||lastPaint===item().uid&&last?.page==='painting')return;

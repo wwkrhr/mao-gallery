@@ -1,6 +1,11 @@
+function prepareRenderer(){
+ if(mode!=='cover'||world||document.hidden||folio.open||dlg.open)return;
+ try{world=makeRoom($('room'),i=>go(i,'reading'),advance)}catch{} // Retry on entry using the normal fallback path.
+}
 function makeRoom(host,openArt,advance){
- const T=THREE,gl=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'low-power'}),scene=new T.Scene(),camera=new T.PerspectiveCamera(59,1,.08,95);
- host.append(gl.domElement);
+ const mobile=mobileHall,ahead=mobile?4:7;
+ const T=THREE,gl=new T.WebGLRenderer({antialias:!mobile,alpha:false,powerPreference:'low-power'}),scene=new T.Scene(),camera=new T.PerspectiveCamera(59,1,.08,95);
+ let prepared=mode==='cover';
  scene.background=new T.Color('#a15b32');scene.fog=new T.FogExp2('#a46539',.032);
  const rows=new Map(),ray=new T.Raycaster(),unit=new T.PlaneGeometry(1,1),block=new T.BoxGeometry(1,1,1);
  let phase=0,tilt=0,spin=0,drag=null,side=false,selected=0,raf=0,warming=false,lane=0;
@@ -13,10 +18,14 @@ function makeRoom(host,openArt,advance){
   const m=new T.Mesh(d?block:unit,mat);m.position.set(x,y,z);m.scale.set(w,h,d||1);parent.add(m);return m
  }
  function paint(w,h,draw){
-  const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
-  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(6,gl.capabilities.getMaxAnisotropy());return t
+  const c=document.createElement('canvas');
+  const scale=!mobile||w<512?1:w===1080?2/3:.5;
+  c.width=w*scale;c.height=h*scale;
+  const ctx=c.getContext('2d');ctx.scale(scale,scale);draw(ctx,w,h);
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(mobile?2:6,gl.capabilities.getMaxAnisotropy());return t
  }
  function grain(g,w,h,amount){
+  if(mobile)return;
   const data=g.getImageData(0,0,w,h),a=data.data;
   for(let i=0;i<a.length;i+=4){const n=(Math.random()-.5)*amount;for(let j=0;j<3;j++)a[i+j]+=n}
   g.putImageData(data,0,0)
@@ -59,7 +68,7 @@ function makeRoom(host,openArt,advance){
  function makeRow(n,visible=true){
   const g=new T.Group(),d=n*step;g.position.set(curve(d),0,-d);g.rotation.y=-Math.atan(.1815*Math.cos(.066*d));scene.add(g);
   g.visible=visible;
-  const targets=[],disposables=[],edges=[];
+  const targets=[],disposables=[],edges=[],pictures=[];
   put(g,top,0,Y,0,9.3,step+.42).rotation.x=Math.PI/2;
   put(g,floor,0,0,0,9.3,step+.42).rotation.x=-Math.PI/2;
   if(n<0){
@@ -95,9 +104,7 @@ function makeRoom(host,openArt,advance){
    for(const [a,z,m] of [[.44,.03,black],[.36,.07,edge],[.31,.10,dark],[.25,.13,gold],[.19,.15,rim],[.11,.17,black],[.054,.185,shine]])put(f,m,0,y,z,W+a,H+a);
    // Keep the correct thumbnail bound until a decoded replacement is available.
    const tex=paint(144,96,(ctx,w,h)=>{
-    if(previewSheet.naturalWidth&&p.tile!=null){
-     ctx.drawImage(previewSheet,p.tile%12*w,Math.floor(p.tile/12)*h,w,h,0,0,w,h);
-    }else{
+    if(!drawTile(ctx,p,w,h)){
      const shade=ctx.createLinearGradient(0,0,w,h);
      shade.addColorStop(0,'#c89b56');shade.addColorStop(1,'#743425');
      ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);ctx.fillStyle='#ffedc7';
@@ -105,21 +112,37 @@ function makeRoom(host,openArt,advance){
     }
    });
    const art=material('white',tex),mirror=material('#daa37a',tex);
-   const loadPicture=attempt=>{
-    if(!g.parent)return;
-    const im=new Image();im.decoding='async';
+   if(!previewSheet.naturalWidth)warmPictures().then(ok=>{
+    if(!ok||!g.parent||art.map!==tex)return;
+    if(drawTile(tex.image.getContext('2d'),p,144,96)){tex.needsUpdate=true;if(g.visible)kick()}
+   });
+   let pending=null,attempts=0,retry;
+   const cancel=()=>{
+    clearTimeout(retry);
+    if(pending){pending.onload=pending.onerror=null;pending.removeAttribute('src');pending=null}
+    attempts=0
+   };
+   const loadPicture=()=>{
+    if(!g.parent||pending||art.map!==tex||attempts>=3)return;
+    const im=pending=new Image();im.decoding='async';
     im.fetchPriority=Math.abs(id-selected)<3?'high':Math.abs(id-selected)<9?'auto':'low';
-    im.onerror=()=>{if(g.parent&&attempt<2)setTimeout(()=>loadPicture(attempt+1),900*(attempt+1))};
+    im.onerror=()=>{
+     if(im!==pending)return;
+     if(g.parent&&++attempts<3)retry=setTimeout(()=>{pending=null;loadPicture()},900*attempts);
+     else pending=null
+    };
     im.onload=()=>{
-     if(!g.parent||!im.naturalWidth)return;
-     const hd=new T.Texture(im);hd.colorSpace=T.SRGBColorSpace;hd.anisotropy=Math.min(8,gl.capabilities.getMaxAnisotropy());
+     if(im!==pending||!g.parent||!im.naturalWidth)return;
+     pending=null;
+     const hd=new T.Texture(im);hd.colorSpace=T.SRGBColorSpace;hd.anisotropy=Math.min(mobile?2:8,gl.capabilities.getMaxAnisotropy());
      hd.needsUpdate=true;disposables.push(hd);
      art.map=mirror.map=hd;tex.dispose();
      if(g.visible)kick();else idle(()=>{if(g.parent&&!g.visible)gl.initTexture(hd)})
     };
     im.src=p.img
    };
-   loadPicture(0);
+   pictures.push({loadPicture,cancel});
+   if(!mobile)loadPicture();
    const pic=put(f,art,0,y,.2,W,H);pic.userData.id=id;targets.push(pic);
    put(f,mirror,0,-y,.2,W,-H);
    const label=paint(1080,366,(ctx,w,h)=>{
@@ -146,11 +169,11 @@ function makeRoom(host,openArt,advance){
    const sign=put(f,plaque,0,1.39,.14,4.78,1.62);sign.userData.id=id;sign.userData.kind='label';targets.push(sign);
    disposables.push(tex,art,mirror,label,plaque)
   }
-  rows.set(n,{g,targets,edges,disposables})
+  rows.set(n,{g,targets,edges,disposables,pictures})
   if(!visible)for(const obj of disposables)if(obj.isCanvasTexture)gl.initTexture(obj);
  }
  makeRow(-2);makeRow(-1);
- function removeRow(n){const r=rows.get(n);scene.remove(r.g);r.disposables.forEach(x=>x.dispose());rows.delete(n)}
+ function removeRow(n){const r=rows.get(n);scene.remove(r.g);r.pictures?.forEach(p=>p.cancel());r.disposables.forEach(x=>x.dispose());rows.delete(n)}
  // Prepare upcoming rows outside the render pass, including the return path.
  function prefetch(){
   if(warming)return;
@@ -158,23 +181,30 @@ function makeRoom(host,openArt,advance){
   idle(()=>{
    warming=false;if(mode!=='hall')return;
    const n=Math.floor(phase);
-   for(const k of rows.keys())if(k<n-4||k>n+10)removeRow(k);
-   for(const k of [n+8,n-3,n+9,n-4]){
+   for(const k of rows.keys())if(k>=0&&(k<n-(mobile?3:4)||k>n+ahead+(mobile?1:3)))removeRow(k);
+   for(const k of mobile?[n+ahead+1,n-3]:[n+8,n-3,n+9,n-4]){
     if(k<0||2*k>=book.items.length||rows.has(k))continue;
     makeRow(k,false);prefetch();break
    }
   },{timeout:180})
  }
  function size(){
-  const w=host.clientWidth||innerWidth,h=host.clientHeight||innerHeight;gl.setPixelRatio(Math.min(1.6,devicePixelRatio));gl.setSize(w,h,false);camera.aspect=w/h;
+  const w=host.clientWidth||innerWidth,h=host.clientHeight||innerHeight;gl.setPixelRatio(Math.min(mobile?1.35:1.6,devicePixelRatio));gl.setSize(w,h,false);camera.aspect=w/h;
   camera.fov=Math.max(50,Math.min(83,2*Math.atan(1.05/camera.aspect)*180/Math.PI));camera.updateProjectionMatrix();kick()
  }
  function kick(){if(!raf&&mode==='hall')raf=requestAnimationFrame(draw)}
  function draw(){
   raf=0;if(mode!=='hall')return;
   const n=Math.floor(phase),last=Math.ceil(book.items.length/2);
-  for(const [k,r] of rows)r.g.visible=k>=n-2&&k<=n+7;
-  for(const k of [n,n+1,n-1,n+2,n-2,n+3,n+4,n+5,n+6,n+7])if(k>=0&&k<last&&!rows.has(k))makeRow(k);
+  for(const [k,r] of rows)r.g.visible=k>=n-2&&k<=n+ahead;
+  for(let k=Math.max(0,n-2);k<=n+ahead&&k<last;k++)if(!rows.has(k))makeRow(k);
+  if(mobile){
+   // Only the current pair needs full resolution. Start the next pair as we approach.
+   const focus=Math.floor(selected/2),next=Math.abs(phase-focus)>.18?focus+Math.sign(phase-focus):focus;
+   for(const [k,r] of rows)if(k!==focus&&k!==next)r.pictures?.forEach(p=>p.cancel());
+   rows.get(focus)?.pictures.forEach(p=>p.loadPicture());
+   if(next!==focus)rows.get(next)?.pictures?.forEach(p=>p.loadPicture())
+  }
   for(const r of rows.values())for(const [mat,id] of r.edges)mat.color.set(id===selected?'#fff5b4':'#ac7844');
   const facing=selected%2?-1:1,portrait=camera.aspect<1;
   const yaw=facing*(side?Math.PI/2:portrait?.59:0);
@@ -184,7 +214,7 @@ function makeRoom(host,openArt,advance){
   const offset=side?facing*Math.min(3.05,Math.max(1.25,normalDistance-4.08)):lane;
   camera.position.set(curve(d)+offset*Math.cos(angle),side?2.80:3.02,-d-offset*Math.sin(angle));camera.rotation.order='YXZ';
   camera.rotation.set(tilt,angle+Math.max(-1.77,Math.min(1.77,yaw+spin)),0);
-  const far=Math.min((phase+6.8)*step,(last-.46)*step);
+  const far=Math.min((phase+(mobile?3.45:6.8))*step,(last-.46)*step);
   door.position.set(curve(far),3.1,-far);
   gl.render(scene,camera);
   const actual=bounds(selected);
@@ -193,6 +223,7 @@ function makeRoom(host,openArt,advance){
   prefetch()
  }
  function aim(i){
+  if(prepared){prepared=false;size()}
   selected=i;phase=Math.floor(i/2);
   spin=tilt=lane=0;kick()
  }
@@ -250,7 +281,19 @@ function makeRoom(host,openArt,advance){
   else if(!was.floor&&e.pointerType==='touch'&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)&&camera.aspect<1)opposite()
  };
  host.onpointercancel=()=>drag=null;
+ host.append(gl.domElement);
  window.addEventListener('resize',size);size();
+ // Prime shader variants while the cover is idle. No audio or HD requests until entry.
+ if(prepared){
+  makeRow(0);
+  if(gl.compileAsync)gl.compileAsync(scene,camera).catch(()=>{});
+  const warmRow=n=>idle(()=>{
+   if(!prepared||mode!=='cover'||document.hidden||folio.open||dlg.open)return;
+   if(!rows.has(n))makeRow(n,false);
+   if(n<ahead)warmRow(n+1)
+  });
+  warmRow(1)
+ }
  function bounds(id){
   const pic=rows.get(Math.floor(id/2))?.targets.find(t=>t.userData.id===id);
   if(!pic)return;
