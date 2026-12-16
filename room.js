@@ -217,9 +217,7 @@ function makeRoom(host,openArt,advance){
   const far=Math.min((phase+(mobile?3.45:6.8))*step,(last-.46)*step);
   door.position.set(curve(far),3.1,-far);
   gl.render(scene,camera);
-  const actual=bounds(selected);
   host.dataset.artwork=String(selected+1);
-  checkNarration(selected,!!actual&&actual.width>Math.min(75,innerWidth*.18)&&actual.height>55);
   prefetch()
  }
  function aim(i){
@@ -283,7 +281,7 @@ function makeRoom(host,openArt,advance){
  host.onpointercancel=()=>drag=null;
  host.append(gl.domElement);
  window.addEventListener('resize',size);size();
- // Prime shader variants while the cover is idle. No audio or HD requests until entry.
+ // Prime shader variants while the cover is idle. No HD requests until entry.
  if(prepared){
   makeRow(0);
   if(gl.compileAsync)gl.compileAsync(scene,camera).catch(()=>{});

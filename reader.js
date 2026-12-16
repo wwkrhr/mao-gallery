@@ -1,10 +1,10 @@
 'use strict';
 const $=s=>document.getElementById(s);
 const template=location.protocol==='file:'?'<!doctype html>\n'+document.documentElement.outerHTML.replace($('data').textContent,'__BOOK__'):'';
-let book=JSON.parse($('data').textContent),mode='cover',pos=0,world,playing=false,side=false,timer,toastTimer,delay=15,ac,score,muted=true,dirty=false;
+let book=JSON.parse($('data').textContent),mode='cover',pos=0,world,playing=false,side=false,timer,toastTimer,delay=15,dirty=false;
 const dlg=$('dialog'),panel=$('panel'),undo=[],digits='一 二 三 四 五 六 七 八 九 十 十一 十二'.split(' ');
 let flat=false;
-const paths={grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',edit:'M4 20l5-1L21 7l-4-4L5 15z M14 6l4 4 M3 22h18',sound:'M3 9h5l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 6q6 6 0 12',mute:'M3 9h5l5-4v14l-5-4H3z M16 9l6 6m0-6l-6 6',full:'M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6',play:'M6 3l14 9-14 9z',pause:'M7 4v16 M17 4v16',prev:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',close:'M5 5l14 14 M5 19L19 5',view:'M2 12Q12 -3 22 12Q12 27 2 12 M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',help:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2l-2 2v1m0 3v.2',read:'M12 6Q7 2 2 5v15q5-3 10 0 5-3 10 0V5q-5-3-10 1v14',back:'M21 12H3m7-7-7 7 7 7'};
+const paths={grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',edit:'M4 20l5-1L21 7l-4-4L5 15z M14 6l4 4 M3 22h18',full:'M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6',play:'M6 3l14 9-14 9z',pause:'M7 4v16 M17 4v16',prev:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',close:'M5 5l14 14 M5 19L19 5',view:'M2 12Q12 -3 22 12Q12 27 2 12 M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',help:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2l-2 2v1m0 3v.2',read:'M12 6Q7 2 2 5v15q5-3 10 0 5-3 10 0V5q-5-3-10 1v14',back:'M21 12H3m7-7-7 7 7 7'};
 function icon(k){return '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'}
 const safe=s=>String(s).replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[v]));
 const pad=i=>String(i).padStart(3,'0'),item=()=>book.items[pos],total=()=>book.items.length;
@@ -48,7 +48,7 @@ function hallTitle(){
  $('focus').textContent=p.title; wallUI(p,false);
 }
 function render(jump=false){
- document.body.dataset.mode=mode;if(mode!=='hall')quietGuide();
+ document.body.dataset.mode=mode;
  if(mode!=='cover')savePainting();else offerResume();const p=item(),chapter='第'+digits[p.c]+'章　'+book.chapters[p.c].name;
  if(mode==='hall'){
   if(flat){mode='reading';return render()}
@@ -104,7 +104,7 @@ function play(){
   pos++;render();timer=setTimeout(tick,delay*1000)
  },delay*1000)
 }
-function popup(title,html){quietGuide();
+function popup(title,html){
  pause();chromeUI();
  panel.innerHTML='<div class="bar"><h3>'+safe(title)+'</h3>'+btn('close','close','关闭',false,'close')+'</div>'+html;
  if(!dlg.open)dlg.showModal();panel.scrollTop=0
@@ -130,31 +130,8 @@ function cite(){
  }).join('')+(p.links.length?'':'<p>本幅暂未附出处。</p>'))
 }
 function help(){
- popup('观展指南','<p>点击「人生年表」或按 Y 检索事件。◆ 表示重点深读。点击姓名读人物小传，点有下划线的篇名读作品。按人物、年龄或故事线筛选，点开专题串读。返回上页保留筛选，按 Esc 或点右上角关闭回原处。插画与路线图为示意，出处链接需联网。</p><p>滚轮或按住前后按钮行走。左右拖动地面或按 A、D 横移，拖动画面环视。点「换侧」看对面，点「看墙」正对画作。停在画前自动讲解，点「讲解」可静音。</p><p>点击画作或按 Enter 读画。按 Esc 回长廊，再按一次回封面。点底部年份直达章节。全局搜索 S　图录 G　全屏 F　配乐 M　读画时隐藏文字 T　。</p><p>空格开始或暂停自动读画。切换画作、查看出处或打开菜单会暂停播放。</p><label>每幅停留时间　<select id="interval">'+[6,10,15,20,30,45].map(n=>'<option '+(n===delay?'selected':'')+' value="'+n+'">'+n+' 秒</option>').join('')+'</select></label><p>年龄按画面所列年份内可能的周岁范围显示。生日为 1893 年 12 月 26 日，逝世于 1976 年 9 月 9 日。跨年条目取整个区间。尾声按主题回望。</p><p>画作由 AI 绘制，人物相貌、衣饰、建筑与场景可能有偏差。史料入口附在各幅展签后。配乐为浏览器合成的原创旋律。阅读进度和收藏仅保存在本机当前浏览器。</p>');
+ popup('观展指南','<p>点击「人生年表」或按 Y 检索事件。◆ 表示重点深读。点击姓名读人物小传，点有下划线的篇名读作品。按人物、年龄或故事线筛选，点开专题串读。返回上页保留筛选，按 Esc 或点右上角关闭回原处。插画与路线图为示意，出处链接需联网。</p><p>滚轮或按住前后按钮行走。左右拖动地面或按 A、D 横移，拖动画面环视。点「换侧」看对面，点「看墙」正对画作。</p><p>点击画作或按 Enter 读画。按 Esc 回长廊，再按一次回封面。点底部年份直达章节。全局搜索 S　图录 G　全屏 F　读画时隐藏文字 T。</p><p>空格开始或暂停自动读画。切换画作、查看出处或打开菜单会暂停播放。</p><label>每幅停留时间　<select id="interval">'+[6,10,15,20,30,45].map(n=>'<option '+(n===delay?'selected':'')+' value="'+n+'">'+n+' 秒</option>').join('')+'</select></label><p>年龄按画面所列年份内可能的周岁范围显示。生日为 1893 年 12 月 26 日，逝世于 1976 年 9 月 9 日。跨年条目取整个区间。尾声按主题回望。</p><p>画作由 AI 绘制，人物相貌、衣饰、建筑与场景可能有偏差。史料入口附在各幅展签后。阅读进度和收藏仅保存在本机当前浏览器。</p>');
  $('interval').onchange=e=>delay=+e.target.value
-}
-async function music(){
- try{
-  if(!ac)ac=new AudioContext();
-  if(!muted){await ac.suspend();muted=true;chromeUI();return}
-  await ac.resume();muted=false;
-  if(!score){
-   const master=ac.createGain();master.gain.value=.14;master.connect(ac.destination);
-   let beat=0,t=ac.currentTime;
-   const melody=[0,7,12,14,16,14,12,7,9,12,7,4,2,4,7,null,7,9,12,16,19,16,14,12,9,7,4,2,0,null,null,null];
-   function note(p,start,length,level){
-    const o=ac.createOscillator(),v=ac.createGain();o.type='sine';o.frequency.value=146.83*2**(p/12);
-    v.gain.setValueAtTime(.0001,start);v.gain.exponentialRampToValueAtTime(level,start+.19);v.gain.exponentialRampToValueAtTime(.0001,start+length);
-    o.connect(v);v.connect(master);o.start(start);o.stop(start+length+.1)
-   }
-   score=setInterval(()=>{
-    if(muted)return;t=Math.max(ac.currentTime,t);
-    while(t<ac.currentTime+.5){let v=melody[beat%32];if(v!=null){note(v,t,3.8,.52);note(v+12,t,2,.07)}
-    if(beat%4===0)note([-12,-8,-10,-15,-12,-8,-15,-12][beat%32/4],t,5,.65);t+=.83;beat++}
-   },160)
-  }
-  chromeUI()
- }catch{msg('此浏览器未能启动音频')}
 }
 function exportBook(){
  const payload=JSON.stringify(book).replaceAll('<','\\u003c');
@@ -277,7 +254,6 @@ function act(a){
   case 'text':if(mode==='reading'){$('reading').classList.toggle('bare');chromeUI()}break;
   case 'play':play();break;
   case 'help':help();break;
-  case 'music':music();break;
   case 'full':(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.())?.catch(()=>msg('浏览器未允许全屏'));break
  }
 }
@@ -292,7 +268,7 @@ document.addEventListener('keydown',e=>{
  if(folio.open||dlg.open||e.altKey||e.metaKey||e.ctrlKey)return;
  const key=e.key.toLowerCase();if(key==='s'){e.preventDefault();openIndex({page:'search'});return}
  if(key==='enter'&&document.activeElement?.tagName==='BUTTON')return;
- const a=({arrowleft:'prev',arrowup:'prev',arrowright:'next',arrowdown:'next',' ':'play',f:'full',y:'years',v:'view',g:'grid',m:'music',e:'edit',t:'text','?':'help',enter:mode==='cover'?'start':'open',escape:mode==='reading'?'return':'home'})[key];
+ const a=({arrowleft:'prev',arrowup:'prev',arrowright:'next',arrowdown:'next',' ':'play',f:'full',y:'years',v:'view',g:'grid',e:'edit',t:'text','?':'help',enter:mode==='cover'?'start':'open',escape:mode==='reading'?'return':'home'})[key];
  if(a){e.preventDefault();act(a)}
 });
 window.addEventListener('wheel',e=>{
@@ -487,7 +463,6 @@ function stopWalking(){
  if(held){
   skipWalkClickUntil=performance.now()+500;
   if(held.pointerId!==undefined&&walkControls.hasPointerCapture(held.pointerId))walkControls.releasePointerCapture(held.pointerId);
-  if(hallCanWalk())checkNarration(pos,!!world.bounds(pos));
  }
  syncWalkControls();
 }
@@ -534,68 +509,6 @@ document.addEventListener('keyup',e=>{
 },true);
 for(const type of ['blur','pagehide','resize'])window.addEventListener(type,stopWalking);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWalking()});
-// The audio files and wall panels use the same painting records as the reader.
-const narrator=new Audio();
-narrator.preload='none';
-let narrated=true,heard=-1,nearby=-1,voiceTimer=0,voiceRun=0,welcoming=false;
-try{narrated=localStorage.getItem('gallery4.voice')!=='off'}catch{}
-function voiceUI(){
- const b=document.querySelector('[data-act=voice]');
- if(!b)return;
- b.classList.toggle('speaking',!narrator.paused);
- b.setAttribute('aria-pressed',String(narrated));
- b.title=narrated?'关闭自动讲解':'开启自动讲解';
- b.setAttribute('aria-label',b.title);
- b.innerHTML=icon(narrated?'sound':'mute')+'<span>'+(narrated?'讲解':'静音')+'</span>';
-}
-function quietGuide(){
- clearTimeout(voiceTimer);voiceRun++;welcoming=false;nearby=-1;
- narrator.pause();narrator.onended=null;narrator.onerror=null;voiceUI()
-}
-function canNarrate(){
- return narrated&&mode==='hall'&&!document.hidden&&!folio.open&&!dlg.open
-}
-function say(id){
- const run=++voiceRun;
- const src=id<0?book.introAudio:book.items[id]?.audio;
- if(!src)return;
- const current=()=>run===voiceRun;
- const fail=()=>{
-  if(!current())return;
-  narrator.onerror=null;welcoming=false;
-  if(id<0){if(nearby>=0)checkNarration(nearby,true);return}
-  narrated=false;voiceUI();msg('轻点「静音」开启讲解')
- };
- narrator.onended=()=>{
-  if(!current())return;
-  welcoming=false;voiceUI();
-  if(id<0&&canNarrate()&&nearby>=0)checkNarration(nearby,true)
- };
- narrator.onerror=fail;
- narrator.src=src;narrator.play().then(()=>{if(current())voiceUI()}).catch(fail)
-}
-function welcome(){
- if(narrated&&mode==='cover'&&!welcoming){welcoming=true;heard=-1;say(-1)}
-}
-function checkNarration(id,visible){
- if(!canNarrate())return;
- if(id!==nearby||!visible){
-  if(!welcoming||nearby!==-1)quietGuide();
-  heard=-1;nearby=visible?id:-1
- }
- clearTimeout(voiceTimer);
- if(!visible||welcoming||heard===id)return;
- voiceTimer=setTimeout(()=>{
-  if(!canNarrate()||id!==pos||nearby!==id||walking)return;
-  heard=id;say(id)
- },700)
-}
-function toggleVoice(){
- narrated=!narrated;quietGuide();heard=-1;
- try{localStorage.setItem('gallery4.voice',narrated?'on':'off')}catch{}
- if(narrated){nearby=heard=pos;say(pos)}
- voiceUI()
-}
 function selectWall(id){
  pos=id;hallTitle();syncWalkControls();
  $('count').firstChild.nodeValue=pad(pos+1)+' ';
@@ -608,12 +521,6 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();world.strafe(k==='a'?-.2:.2)
  }
 });
-document.addEventListener('visibilitychange',()=>{
- if(document.hidden)quietGuide();
- else if(canNarrate())checkNarration(pos,!!world?.bounds(pos))
-});
-window.addEventListener('pagehide',quietGuide);
-dlg.addEventListener('close',()=>{if(canNarrate())checkNarration(pos,!!world?.bounds(pos))});
 function chapterMenu(){
  popup('选择篇章','<div class="chapterList">'+book.chapters.map((c,i)=>'<button data-jump="'+i+'" class="'+(item().c===i?'active':'')+'"><small>'+safe(c.range)+'</small>'+safe(c.name)+'</button>').join('')+'</div>');
  panel.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{
@@ -633,7 +540,6 @@ function updateBar(){
  if(mode==='reading'){prev.textContent='上一幅';next.textContent='下一幅'}
  if(mode==='hall'){
   $('controls').insertAdjacentHTML('beforeend',btn('across','','换侧')+btn('wall','','事件'));
-  voiceUI()
  }
 }
 // Display an already decoded frame, or the matching tile, in the same task as the caption.
@@ -701,14 +607,12 @@ paths.more='M4 12h1m6.5 0h1m6.5 0h1';
 const tabs=(mobile,s)=>`<div class="bookTabs ${mobile?'low':'high'}">${(mobile?['home',...bookTabs]:bookTabs).map((k,i)=>command(k,(mobile?icon(['home','calendar','story','user','read'][i]):'')+(mobile?['长廊','年表','专题','人物','著作'][i]:pages[k]),k===(pageParent[s]||s)?'picked':'')).join('')}</div>`;
 function barTools(v,h){
  const normal=[btn('years','calendar','人生年表'),btn('stories','story','历史专题'),btn('cast','user','人物传记'),btn('works','read','著作诗词')].join('');
- return (h?btn('voice','sound','讲解开')+btn('view','view',side?'全景':'看墙'):v?btn('text','view',$('reading').classList.contains('bare')?'显示文字':'隐藏文字'):'')+((h||v)?btn('chapters','calendar','篇章',true,'compactChapters'):'')+`<div class="wideNav">${normal}</div>`+
- btn('search','find','全局搜索',false)+btn('stars','save','我的收藏',false)+btn('grid','grid','图录',false)+'<details id="extras"><summary aria-label="更多工具" title="更多工具">'+icon('more')+'</summary><div>'+(template?btn('edit','edit','编辑'):'')+btn('music',muted?'mute':'sound',muted?'开启配乐':'关闭配乐')+btn('full','full',document.fullscreenElement?'退出全屏':'全屏')+btn('help','help','使用说明')+'</div></details>';
+ return (h?btn('view','view',side?'全景':'看墙'):v?btn('text','view',$('reading').classList.contains('bare')?'显示文字':'隐藏文字'):'')+((h||v)?btn('chapters','calendar','篇章',true,'compactChapters'):'')+`<div class="wideNav">${normal}</div>`+
+ btn('search','find','全局搜索',false)+btn('stars','save','我的收藏',false)+btn('grid','grid','图录',false)+'<details id="extras"><summary aria-label="更多工具" title="更多工具">'+icon('more')+'</summary><div>'+(template?btn('edit','edit','编辑'):'')+btn('full','full',document.fullscreenElement?'退出全屏':'全屏')+btn('help','help','使用说明')+'</div></details>';
 }
 document.addEventListener('pointerdown',e=>{const el=$('extras');if(el&&!el.contains(e.target))el.open=false});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('extras')?.open){$('extras').open=false;e.stopImmediatePropagation()}},true);
 function handleTop(k){
- if(k==='start')welcome();
- if(k==='voice'){toggleVoice();return true}
  if(k==='across'&&world){stopWalking();world.opposite();return true}
  if(k==='chapters'){stopWalking();chapterMenu();return true}
  if(k!=='prev'&&k!=='next')stopWalking();
@@ -809,7 +713,7 @@ function linkedWorks(s,ids){
  return list.length?`<div class="seeWorks">${list.map(w=>direct('work',keyFor(w),icon('read')+'阅读《'+safe(w.title)+'》')).join('')}</div>`:''
 }
 function openIndex(opt={},y=0){
- stopWalking();quietGuide();
+ stopWalking();
  engineRequest++;$('toast').textContent='';pause();chromeUI();trail=[];state={...blank,...opt};
  if(!folio.open){folio.showModal();try{history.pushState({gallery:true},'')}catch{}}
  renderPage(y)
@@ -824,7 +728,6 @@ function back(){
 }
 function exitBook(pop=false){
  saveLast();folio.close();trail=[];folio.replaceChildren();if(mode==='cover')offerResume();
- if(canNarrate())checkNarration(pos,!!world?.bounds(pos));
  if(!pop&&history.state?.gallery)history.back()
 }
 window.addEventListener('popstate',()=>{
@@ -1047,7 +950,7 @@ $('story').addEventListener('click',e=>{const el=e.target.closest('[data-open]')
 $('mobileNav').innerHTML=tabs(true,'home');
 $('mobileNav').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
- if(b.dataset.cmd==='home'){if(mode==='cover')welcome();go(mode==='cover'?0:pos,'hall')}else openIndex({page:b.dataset.cmd});
+ if(b.dataset.cmd==='home'){go(mode==='cover'?0:pos,'hall')}else openIndex({page:b.dataset.cmd});
 };
 window.addEventListener('pagehide',saveLast);
 if(!window.HTMLDialogElement||!folio.showModal){
