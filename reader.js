@@ -760,7 +760,7 @@ function saveLast(){
 }
 const keywords=new Map();
 for(const n of people)keywords.set(n,['person',n]);
-for(const [i,w] of works.entries())keywords.set('《'+w.title.replace(/^《|》$/g,'')+'》',['work',i]);
+for(const [i,w] of works.entries())for(const title of [w.title,w.alias].filter(Boolean))keywords.set('《'+title.replace(/^《|》$/g,'')+'》',['work',i]);
 for(const t of allTopics)keywords.set(t.title,['topic',t.id]);
 for(const [k,v] of Object.entries({'大跃进':303,'七千人大会':333,'西安事变':158,'文家市会议':82,'秋收起义':81,'三湾改编':83,'中共一大':48,'井冈山会师':88,'苟坝会议':133,'遵义会议':130,'淮海战役':237,'文化大革命':351,'反右派斗争':299,'宁都会议':117,'皖南事变':182,'朝鲜战争':255,'洛川会议':167,'中共七大':203,'八七会议':79,'三线建设':344,'双十协定':211,'七届二中全会':241,'五一六通知':351}))keywords.set(k,['detail',v]);
 const rx=new RegExp([...keywords.keys()].sort((a,b)=>b.length-a.length).map(x=>x.replace(/[.*+?^\x24{}()|[\]\\]/g,'\\$&')).join('|'),'g');
@@ -827,7 +827,7 @@ function applyPref(){folio.classList.toggle('night',!!pref.dark);folio.style.set
 const portraitName=n=>n==='文氏'?'文氏（毛泽东母亲）':n;
 const personTile=p=>direct('person',p.name,(p.photo?'<img loading="lazy" decoding="async" src="'+p.photo+'" alt="">':'<i>'+safe(p.name[0])+'</i>')+'<span><b>'+safe(portraitName(p.name))+'</b><small>'+safe(p.years)+'</small></span>');
 const workScope=w=>w.original?.scope==='full'?'全文':w.original?.text||w.excerpt?'选读':'解读';
-const workTile=w=>direct('work',keyFor(w),'<span>'+safe(w.type)+'</span><b>《'+safe(w.title)+'》'+(workScope(w)==='全文'?'<small class="available">全文</small>':'')+'</b><time>'+safe(w.date)+'</time>','workTile');
+const workTile=w=>direct('work',keyFor(w),'<span>'+safe(w.type)+'</span><b>《'+safe(w.title)+'》'+(w.facsimile?'<small class="available">手迹</small>':workScope(w)==='全文'?'<small class="available">全文</small>':w.type==='书信'?'<small class="available">选段 · 原信链接</small>':'')+'</b><time>'+safe(w.date)+'</time>','workTile');
 const topicTile=t=>{const p=art(topicArt[t.id]);return direct('topic',t.id,`${p?'<img loading="lazy" src="'+p.img+'" alt="">':''}<small>${safe(t.focus)}</small><b>${safe(t.title)}</b>`)};
 function related(ids){return ids.length?'<section><h4>相关事件</h4>'+ids.map(i=>entry(ev(i))).join('')+'</section>':''}
 function personPage(s){
@@ -848,22 +848,34 @@ function workPage(s){
  const refs=w.references||[];
  const external=(url,label)=>'<a href="'+safe(url)+'" target="_blank" rel="noopener noreferrer">'+safe(label)+'</a>';
  const sources=refs.map(r=>external(r.url,r.name)).join('');
- const source=full?'':external(w.reader||w.url,w.reader||w.label==='阅读原文'?'阅读全文':w.label||'延伸阅读');
- const directText=full&&text.length<=900;
- const stanza=t=>{
+ const letter=w.type==='书信';
+ const names=t=>letter&&t.includes('、')?t.split('、').map((part,i,arr)=>
+  '<span class="namePart">'+safe(part)+(i<arr.length-1?'、':'')+'</span>').join(''):safe(t);
+ const byline=w.byline?w.byline.split('　致　').map(names).join('　致　'):'';
+ const source=w.readings?w.readings.map(r=>external(r.url,r.label)).join(''):full?'':external(w.reader||w.url,w.reader||w.label==='阅读原文'?'阅读全文':w.label||'延伸阅读');
+ const directText=full&&(w.inline||text.length<=900);
+ const stanza=(t,i,blocks)=>{
+  const style=w.sign&&i===blocks.length-1?' signature':(w.salute||letter&&!full)&&i===0?' salutation':'';
   const body=w.verse?t.split('\n').map(line=>line.length>28?safe(line):
    (line.match(/[^，。；：！？]+[，。；：！？]*/g)||[line]).map(x=>'<span>'+safe(x)+'</span>').join('')).join('\n'):safe(t);
-  return '<div class="stanza">'+body+'</div>';
+  return '<div class="stanza'+style+'">'+body+'</div>';
  };
- const content=directText?text.split(/\n{2,}/).map(stanza).join(''):safe(text);
- const excerpt=text?'<div class="originalText'+(w.verse?' verse':'')+(directText?' unabridged':'')+'">'+content+'</div>':'';
+ const content=directText||letter?text.split(/\n{2,}/).map(stanza).join(''):safe(text);
+ const excerpt=text?'<div class="originalText'+(w.verse?' verse':'')+(directText||letter?' unabridged':'')+(letter?' letterBody':'')+'">'+content+'</div>':'';
  let reading='';
- if(full&&!directText){
+ if(w.facsimile){
+  reading='<div class="inscription"><figure class="historical"><button data-cmd="enlarge" aria-label="放大题词手迹"><img alt="'+safe(w.title)+'题词手迹" src="'+safe(w.facsimile)+'"></button></figure>'+
+   '<div class="inkCaption"><small>题词手迹 · 点击放大</small><div class="originalText">释文　'+safe(text)+'</div><small>'+safe(w.caption)+'</small></div></div>';
+ }else if(full&&!directText){
   reading='<details class="fileBody"><summary>展开全文</summary>'+excerpt+'</details>'
- }else if(text)reading=(full?'':'<small class="selection">选段</small>')+excerpt;
+ }else if(text){
+  const label=letter?(full?'信文':'原信选段'):(full?'':'选段');
+  reading=(label?'<small class="selection">'+label+'</small>':'')+excerpt;
+  if(w.caption)reading+='<small class="letterCaption">'+safe(w.caption)+'</small>';
+ }
  const topic=w.verse?'诗文赏读':'内容解析';
- const start=reading||source?'<section class="workSection" id="workText">'+reading+(source?'<div class="readOut">'+source+'<small>'+safe(w.readerName||w.source)+'</small></div>':'')+'</section>':'';
- return '<article class="prose essayPage workReader"><div class="eyebrow">'+safe(w.type)+'</div><h2>《'+safe(w.title)+'》</h2><div class="dateStamp">'+safe(w.date)+'</div>'+start+
+ const start=reading||source?'<section class="workSection" id="workText">'+reading+(source?'<div class="readOut">'+source+(w.readings?'':'<small>'+safe(w.readerName||w.source)+'</small>')+'</div>':'')+'</section>':'';
+ return '<article class="prose essayPage workReader"><div class="eyebrow">'+safe(w.type)+'</div><h2>'+names('《'+w.title+'》')+'</h2><div class="dateStamp">'+(byline?'<span class="byline">'+byline+'</span>':'')+safe(w.date)+'</div>'+start+
  '<nav class="workNav" aria-label="作品阅读目录"><a href="#workBackground">背景</a><a href="#workAnalysis">'+topic+'</a><a href="#workSources">出处</a></nav>'+
  '<section class="workSection" id="workBackground"><h3>写作背景</h3>'+paras(w.background||w.text)+'</section><section class="workSection" id="workAnalysis"><h3>'+topic+'</h3>'+pieces+'</section>'+
  '<section class="workSection" id="workSources"><h3>出处</h3><div class="readOut">'+sources+'</div></section>'+related(w.ids)+turnOther('work',s.id,s.chain||works.map(keyFor))+'</article>'
@@ -898,7 +910,7 @@ function libraryRows(){
    else for(const g of new Set(ps.map(p=>p.group)))h+=groupList(safe(g),ps.filter(p=>p.group===g),personTile,'castGrid')
   }
   if(all||s.page==='works'){
-   const ws=works.filter(w=>(['全文','选读','解读'].includes(s.group)?workScope(w)===s.group:!s.group||w.type===s.group)&&hit([w.title,w.text,w.date,w.original?.text,w.excerpt,...(w.sections||[]).flat()].join(' '))).sort((a,b)=>Number(b.title.includes(q))-Number(a.title.includes(q)));
+   const ws=works.filter(w=>(['全文','选读','解读'].includes(s.group)?workScope(w)===s.group:!s.group||w.type===s.group)&&hit([w.title,w.alias,w.byline,w.caption,w.text,w.date,w.original?.text,w.excerpt,...(w.sections||[]).flat()].join(' '))).sort((a,b)=>Number(b.title.includes(q))-Number(a.title.includes(q)));
    found.work=ws.map(keyFor);h+=groupList('著作与相关文献',ws,workTile,'worksList')
   }
   if(all||s.page==='stories'){
@@ -959,7 +971,9 @@ function openTarget(b){
 function cmd(a){
  if(a==='enlarge'){
   const el=folio.querySelector('.historical');
-  el.classList.toggle('zoomed');el.querySelector('button').setAttribute('aria-label',el.classList.contains('zoomed')?'收起肖像':'放大人物肖像');return
+  if(!el)return;
+  const zoom=el.classList.toggle('zoomed'),object=el.closest('.inscription')?'题词手迹':'人物肖像';
+  el.querySelector('button').setAttribute('aria-label',(zoom?'收起':'放大')+object);return
  }
  if(a==='home'||a==='exit')return exitBook();
  if(a==='back')return back();
